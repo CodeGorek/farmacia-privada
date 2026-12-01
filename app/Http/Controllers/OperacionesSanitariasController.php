@@ -323,6 +323,7 @@ class OperacionesSanitariasController extends Controller
         return redirect(route('operaciones.index', ['tab' => 'oc']))
             ->with('active_tab', 'oc')
             ->with('oc_pdf_url', route('operaciones.oc.pdf', $oc))
+            ->with('oc_csv_url', route('operaciones.oc.csv-individual', $oc))
             ->with('success', "Orden de Compra {$folio} emitida a {$validated['proveedor']} por $" . number_format($totalNeto, 0, ',', '.') . " (neto).");
     }
 
@@ -356,18 +357,88 @@ class OperacionesSanitariasController extends Controller
     }
 
     /**
-     * Descargar plantilla CSV de Orden de Compra para carga masiva al inventario
+     * Construye una línea CSV limpia (Anti-CSV-Injection) a partir de una OrdenCompra
+     */
+    private function filaCsvDesdeOrden(OrdenCompra $oc): string
+    {
+        $med = $oc->medicamento;
+        $safe = function ($val): string {
+            $s = str_replace([';', "\r", "\n"], [',', ' ', ' '], trim((string) $val));
+            if ($s !== '' && in_array($s[0], ['=', '+', '-', '@'], true)) {
+                $s = "'" . $s;
+            }
+            return $s;
+        };
+
+        $cantTotal = max(1, (int) $oc->cantidad_solicitada);
+        $stockVitrina = min($cantTotal, max(1, (int) round($cantTotal * 0.2)));
+        $stockBodega = max(0, $cantTotal - $stockVitrina);
+        $costo = (int) round((float) $oc->costo_unitario_neto);
+        $precio = (int) round((float) ($med->precio_unitario ?? max($costo * 2, 1000)));
+        $loteSugerido = 'LOT-' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $oc->folio_oc));
+
+        return implode(';', [
+            $safe($med->codigo_barra ?? '780000000001'),
+            $safe($med->nombre_comercial ?? 'Medicamento OC'),
+            $safe($med->principio_activo ?? 'Principio Activo'),
+            $safe($med->laboratorio ?: $oc->proveedor),
+            $safe($loteSugerido),
+            now()->format('Y-m-d'),
+            now()->addMonths(18)->format('Y-m-d'),
+            $stockVitrina,
+            $stockBodega,
+            $costo,
+            $precio,
+        ]);
+    }
+
+    /**
+     * Descargar CSV dinámico con todas las Órdenes de Compra EMITIDAS pendientes de recepción
+     * (o filas de ejemplo si aún no hay ninguna OC emitida)
      */
     public function descargarPlantillaOcCsv()
     {
-        $csv = "\xEF\xBB\xBF"
-            . "codigo_barra;nombre_comercial;principio_activo;laboratorio;numero_lote;fecha_elaboracion;fecha_vencimiento;stock_vitrina;stock_bodega;costo_unitario;precio_unitario\n"
-            . "780123456010;Ibuprofeno 600mg Caja x20;Ibuprofeno;Laboratorio Chile;LOT-IBU-2027A;2026-01-15;2028-01-15;15;60;1450;3490\n"
-            . "780123456011;Omeprazol 20mg Caja x30;Omeprazol;Laboratorio Saval;LOT-OME-2027B;2026-02-01;2027-11-30;20;80;1200;2990\n";
+        $ordenesPendientes = OrdenCompra::with('medicamento')
+            ->where('estado', 'EMITIDA')
+            ->latest()
+            ->get();
+
+        $lineas = [
+            "codigo_barra;nombre_comercial;principio_activo;laboratorio;numero_lote;fecha_elaboracion;fecha_vencimiento;stock_vitrina;stock_bodega;costo_unitario;precio_unitario"
+        ];
+
+        if ($ordenesPendientes->isNotEmpty()) {
+            foreach ($ordenesPendientes as $oc) {
+                $lineas[] = $this->filaCsvDesdeOrden($oc);
+            }
+            $filename = 'ordenes_compra_emitidas_' . now()->format('Ymd_His') . '.csv';
+        } else {
+            $lineas[] = "780123456010;Ibuprofeno 600mg Caja x20;Ibuprofeno;Laboratorio Chile;LOT-IBU-2027A;2026-01-15;2028-01-15;15;60;1450;3490";
+            $lineas[] = "780123456011;Omeprazol 20mg Caja x30;Omeprazol;Laboratorio Saval;LOT-OME-2027B;2026-02-01;2027-11-30;20;80;1200;2990";
+            $filename = 'plantilla_orden_compra_pharmacore.csv';
+        }
+
+        $csv = "\xEF\xBB\xBF" . implode("\n", $lineas) . "\n";
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="plantilla_orden_compra_pharmacore.csv"',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /**
+     * Descargar CSV individual de una Orden de Compra específica lista para importar a recepción
+     */
+    public function descargarOcIndividualCsv(OrdenCompra $ordenCompra)
+    {
+        $ordenCompra->load('medicamento');
+        $header = "codigo_barra;nombre_comercial;principio_activo;laboratorio;numero_lote;fecha_elaboracion;fecha_vencimiento;stock_vitrina;stock_bodega;costo_unitario;precio_unitario";
+        $csv = "\xEF\xBB\xBF" . $header . "\n" . $this->filaCsvDesdeOrden($ordenCompra) . "\n";
+        $filename = strtolower($ordenCompra->folio_oc) . '_recepcion.csv';
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
     }
 
@@ -545,6 +616,10 @@ class OperacionesSanitariasController extends Controller
                     'stock_bodega' => (int) ($item['stock_bodega'] ?? 0),
                     'costo_unitario_compra' => (float) ($item['costo_unitario'] ?? 0),
                 ]);
+
+                OrdenCompra::where('medicamento_id', $med->id)
+                    ->where('estado', 'EMITIDA')
+                    ->update(['estado' => 'RECEPCIONADA']);
             }
 
             $importacion->update([

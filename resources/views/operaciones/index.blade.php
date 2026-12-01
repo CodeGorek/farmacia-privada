@@ -377,10 +377,19 @@
                         <i class="bi bi-check-circle-fill fs-5"></i>
                         <span class="fw-semibold">{{ session('success') }}</span>
                     </div>
-                    @if(session('oc_pdf_url'))
-                        <a href="{{ session('oc_pdf_url') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 text-nowrap">
-                            <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver Orden de Compra en PDF
-                        </a>
+                    @if(session('oc_pdf_url') || session('oc_csv_url'))
+                        <div class="d-flex flex-wrap gap-2">
+                            @if(session('oc_csv_url'))
+                                <a href="{{ session('oc_csv_url') }}" class="btn btn-sm btn-success fw-bold rounded-pill px-3 text-nowrap">
+                                    <i class="bi bi-filetype-csv me-1"></i>Descargar CSV de esta OC
+                                </a>
+                            @endif
+                            @if(session('oc_pdf_url'))
+                                <a href="{{ session('oc_pdf_url') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 text-nowrap">
+                                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver Orden de Compra en PDF
+                                </a>
+                            @endif
+                        </div>
                     @endif
                 </div>
             @endif
@@ -444,8 +453,8 @@
                 <div class="tab-pane fade {{ $tabActiva === 'oc' ? 'show active' : '' }}" id="pane-oc" role="tabpanel">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <h6 class="fw-extrabold mb-0"><i class="bi bi-truck text-primary me-2"></i>Órdenes de Compra & Ley CENABAST</h6>
-                        <a href="{{ route('operaciones.oc.plantilla-csv') }}" class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3">
-                            <i class="bi bi-download me-1"></i>Descargar Plantilla CSV
+                        <a href="{{ route('operaciones.oc.plantilla-csv') }}" class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3" title="Descarga todas las OCs emitidas pendientes en formato CSV listo para recepcionar">
+                            <i class="bi bi-download me-1"></i>Descargar CSV de OCs Emitidas / Plantilla
                         </a>
                     </div>
 
@@ -610,8 +619,9 @@
                                     <th>Folio OC</th>
                                     <th>Proveedor</th>
                                     <th>Producto / Cantidad</th>
+                                    <th>Estado</th>
                                     <th class="text-end">Total Neto</th>
-                                    <th class="text-end">Documento</th>
+                                    <th class="text-end">Descargar / Ver</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -620,8 +630,18 @@
                                         <td><span class="badge bg-dark font-mono">{{ $oc->folio_oc }}</span></td>
                                         <td class="fw-bold">{{ $oc->proveedor }}</td>
                                         <td>{{ $oc->medicamento->nombre_comercial ?? '' }} (x{{ $oc->cantidad_solicitada }})</td>
+                                        <td>
+                                            @if($oc->estado === 'RECEPCIONADA')
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">Recepcionada</span>
+                                            @else
+                                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle">Emitida</span>
+                                            @endif
+                                        </td>
                                         <td class="text-end fw-bold font-mono">${{ number_format($oc->total_neto, 0, ',', '.') }}</td>
                                         <td class="text-end text-nowrap">
+                                            <a href="{{ route('operaciones.oc.csv-individual', $oc) }}" class="btn btn-sm btn-outline-success fw-semibold me-1" title="Descargar CSV de esta OC para importar al inventario">
+                                                <i class="bi bi-filetype-csv me-1"></i>CSV
+                                            </a>
                                             <a href="{{ route('operaciones.oc.pdf', $oc) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-semibold">
                                                 <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver PDF
                                             </a>
