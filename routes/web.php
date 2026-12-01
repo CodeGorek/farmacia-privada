@@ -66,7 +66,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/lote/{lote}/recall-isp', [OperacionesSanitariasController::class, 'toggleRecallCuarentena'])->name('lote.recall');
         Route::post('/ordenes-compra', [OperacionesSanitariasController::class, 'storeOrdenCompra'])->name('oc.store');
         Route::get('/ordenes-compra/plantilla-csv', [OperacionesSanitariasController::class, 'descargarPlantillaOcCsv'])->name('oc.plantilla-csv');
+        Route::get('/ordenes-compra/{ordenCompra}/pdf', [OperacionesSanitariasController::class, 'verOrdenCompraPdf'])->name('oc.pdf');
         Route::post('/ordenes-compra/importar-csv', [OperacionesSanitariasController::class, 'importarOcCsv'])->name('oc.importar-csv');
+        Route::get('/ordenes-compra/csv/{importacion}/pdf', [OperacionesSanitariasController::class, 'verImportacionOcPdf'])->name('oc.csv-pdf');
         Route::post('/ordenes-compra/csv/{importacion}/revision-operador', [OperacionesSanitariasController::class, 'revisarOperadorOc'])->name('oc.rev-operador');
         Route::post('/ordenes-compra/csv/{importacion}/revision-supervisor', [OperacionesSanitariasController::class, 'aprobarSupervisorOc'])->name('oc.rev-supervisor');
         Route::post('/ordenes-compra/csv/{importacion}/rechazar', [OperacionesSanitariasController::class, 'rechazarOcCsv'])->name('oc.rechazar');

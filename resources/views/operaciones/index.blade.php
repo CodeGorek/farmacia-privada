@@ -2,8 +2,13 @@
 
 @section('content')
 @php
-    $puedeVerSanitario = auth()->check() && in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin'], true);
+    $puedeVerSanitario = auth()->check() && in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin', 'bodeguero'], true);
     $esVendedor = !$puedeVerSanitario;
+    $tabActiva = request('tab', session('active_tab', 'recall'));
+    if (!in_array($tabActiva, ['recall', 'oc', 'ram'], true)) {
+        $tabActiva = 'recall';
+    }
+    $vinoDeTabAbajo = session()->has('active_tab') || request()->has('tab');
 @endphp
 <div class="container-fluid px-0">
     <!-- Banner Principal de Operaciones Sanitarias y ERP -->
@@ -30,14 +35,14 @@
         </div>
     </div>
 
-    @if(session('success'))
+    @if(session('success') && !$vinoDeTabAbajo)
         <div class="alert alert-success border-0 shadow-sm rounded-4 d-flex align-items-center gap-2 mb-4">
             <i class="bi bi-check-circle-fill fs-5"></i>
             <span class="fw-semibold">{{ session('success') }}</span>
         </div>
     @endif
 
-    @if(session('webpay_error'))
+    @if(session('webpay_error') && !$vinoDeTabAbajo)
         <div class="alert alert-danger border-0 shadow-sm rounded-4 d-flex align-items-center gap-2 mb-4">
             <i class="bi bi-exclamation-octagon-fill fs-5"></i>
             <span class="fw-semibold">{{ session('webpay_error') }}</span>
@@ -345,30 +350,51 @@
 
     @if(!$esVendedor)
     <!-- PESTAÑAS INDEPENDIENTES: 4. RECALL ISP | 5. ÓRDENES DE COMPRA & CSV | 6. FARMACOVIGILANCIA RAM -->
-    <div class="card-pro">
+    <div class="card-pro" id="seccion-pestanas-sanitarias">
         <div class="card-header p-3 bg-light">
             <ul class="nav nav-pills gap-2" id="tabsOperacionesSanitarias" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active fw-bold rounded-pill px-4" id="tab-recall-btn" data-bs-toggle="pill" data-bs-target="#pane-recall" type="button" role="tab">
+                    <button class="nav-link {{ $tabActiva === 'recall' ? 'active' : '' }} fw-bold rounded-pill px-4" id="tab-recall-btn" data-bs-toggle="pill" data-bs-target="#pane-recall" type="button" role="tab">
                         <i class="bi bi-radioactive text-danger me-1"></i>4. Recall ISP y Cuarentena de Lotes
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold rounded-pill px-4" id="tab-oc-btn" data-bs-toggle="pill" data-bs-target="#pane-oc" type="button" role="tab">
+                    <button class="nav-link {{ $tabActiva === 'oc' ? 'active' : '' }} fw-bold rounded-pill px-4" id="tab-oc-btn" data-bs-toggle="pill" data-bs-target="#pane-oc" type="button" role="tab">
                         <i class="bi bi-truck me-1"></i>5. Órdenes de Compra & Ley CENABAST (+ CSV)
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold rounded-pill px-4" id="tab-ram-btn" data-bs-toggle="pill" data-bs-target="#pane-ram" type="button" role="tab">
+                    <button class="nav-link {{ $tabActiva === 'ram' ? 'active' : '' }} fw-bold rounded-pill px-4" id="tab-ram-btn" data-bs-toggle="pill" data-bs-target="#pane-ram" type="button" role="tab">
                         <i class="bi bi-heart-pulse-fill text-danger me-1"></i>6. Farmacovigilancia RAM & Reclamos
                     </button>
                 </li>
             </ul>
         </div>
         <div class="card-body p-4">
+            @if(session('success') && $vinoDeTabAbajo)
+                <div class="alert alert-success border-0 shadow-sm rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-check-circle-fill fs-5"></i>
+                        <span class="fw-semibold">{{ session('success') }}</span>
+                    </div>
+                    @if(session('oc_pdf_url'))
+                        <a href="{{ session('oc_pdf_url') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 text-nowrap">
+                            <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver Orden de Compra en PDF
+                        </a>
+                    @endif
+                </div>
+            @endif
+
+            @if(session('webpay_error') && $vinoDeTabAbajo)
+                <div class="alert alert-danger border-0 shadow-sm rounded-3 d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                    <span class="fw-semibold">{{ session('webpay_error') }}</span>
+                </div>
+            @endif
+
             <div class="tab-content" id="tabsOperacionesContent">
                 <!-- PESTAÑA 4: RECALL ISP Y CUARENTENA DE LOTES -->
-                <div class="tab-pane fade show active" id="pane-recall" role="tabpanel">
+                <div class="tab-pane fade {{ $tabActiva === 'recall' ? 'show active' : '' }}" id="pane-recall" role="tabpanel">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h6 class="fw-extrabold mb-0"><i class="bi bi-radioactive text-danger me-2"></i>Recall ISP y Cuarentena de Lotes</h6>
                         <span class="badge bg-danger-subtle text-danger rounded-pill">Seguridad Sanitaria ISP</span>
@@ -415,7 +441,7 @@
                 </div>
 
                 <!-- PESTAÑA 5: ÓRDENES DE COMPRA & LEY CENABAST + IMPORTACIÓN CSV -->
-                <div class="tab-pane fade" id="pane-oc" role="tabpanel">
+                <div class="tab-pane fade {{ $tabActiva === 'oc' ? 'show active' : '' }}" id="pane-oc" role="tabpanel">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <h6 class="fw-extrabold mb-0"><i class="bi bi-truck text-primary me-2"></i>Órdenes de Compra & Ley CENABAST</h6>
                         <a href="{{ route('operaciones.oc.plantilla-csv') }}" class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3">
@@ -543,6 +569,9 @@
                                             @endif
                                         </td>
                                         <td class="text-end text-nowrap">
+                                            <a href="{{ route('operaciones.oc.csv-pdf', $imp) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-semibold me-1" title="Visualizar Orden de Compra en PDF">
+                                                <i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF
+                                            </a>
                                             @if($imp->estado_revision === 'PENDIENTE_OPERADOR')
                                                 <form action="{{ route('operaciones.oc.rev-operador', $imp) }}" method="POST" class="d-inline">
                                                     @csrf
@@ -582,6 +611,7 @@
                                     <th>Proveedor</th>
                                     <th>Producto / Cantidad</th>
                                     <th class="text-end">Total Neto</th>
+                                    <th class="text-end">Documento</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -591,6 +621,11 @@
                                         <td class="fw-bold">{{ $oc->proveedor }}</td>
                                         <td>{{ $oc->medicamento->nombre_comercial ?? '' }} (x{{ $oc->cantidad_solicitada }})</td>
                                         <td class="text-end fw-bold font-mono">${{ number_format($oc->total_neto, 0, ',', '.') }}</td>
+                                        <td class="text-end text-nowrap">
+                                            <a href="{{ route('operaciones.oc.pdf', $oc) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-semibold">
+                                                <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver PDF
+                                            </a>
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -599,7 +634,7 @@
                 </div>
 
                 <!-- PESTAÑA 6: FARMACOVIGILANCIA RAM & RECLAMOS -->
-                <div class="tab-pane fade" id="pane-ram" role="tabpanel">
+                <div class="tab-pane fade {{ $tabActiva === 'ram' ? 'show active' : '' }}" id="pane-ram" role="tabpanel">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h6 class="fw-extrabold mb-0"><i class="bi bi-heart-pulse-fill text-danger me-2"></i>Farmacovigilancia RAM & Libro de Reclamos SEREMI</h6>
                         <span class="badge bg-warning-subtle text-dark rounded-pill">Red RAM ISP</span>
@@ -668,3 +703,29 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const STORAGE_SCROLL = 'pharmacore_operaciones_scroll_y';
+    const savedY = sessionStorage.getItem(STORAGE_SCROLL);
+    if (savedY !== null) {
+        sessionStorage.removeItem(STORAGE_SCROLL);
+        const y = parseInt(savedY, 10);
+        if (!isNaN(y) && y > 0) {
+            window.scrollTo(0, y);
+        }
+    } else if (new URLSearchParams(window.location.search).has('tab')) {
+        const el = document.getElementById('seccion-pestanas-sanitarias');
+        if (el) el.scrollIntoView({ block: 'start' });
+    }
+
+    document.querySelectorAll('form').forEach(form => {
+        if (form.action && form.action.includes('/logout')) return;
+        form.addEventListener('submit', () => {
+            sessionStorage.setItem(STORAGE_SCROLL, String(window.scrollY));
+        });
+    });
+})();
+</script>
+@endpush

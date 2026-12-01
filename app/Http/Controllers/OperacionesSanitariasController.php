@@ -277,7 +277,9 @@ class OperacionesSanitariasController extends Controller
             ? "Lote {$lote->numero_lote} BLOQUEADO y movido a Cuarentena Sanitaria ISP. No podrá ser vendido en caja."
             : "Lote {$lote->numero_lote} liberado de cuarentena y reintegrado a vitrina.";
 
-        return back()->with('success', $msg);
+        return redirect(route('operaciones.index', ['tab' => 'recall']))
+            ->with('active_tab', 'recall')
+            ->with('success', $msg);
     }
 
     /**
@@ -302,7 +304,7 @@ class OperacionesSanitariasController extends Controller
         $folio = 'OC-' . strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $validated['proveedor']), 0, 4)) . '-' . mt_rand(1000, 9999);
         $totalNeto = (float) $validated['costo_unitario_neto'] * (int) $validated['cantidad_solicitada'];
 
-        OrdenCompra::create([
+        $oc = OrdenCompra::create([
             'folio_oc' => $folio,
             'proveedor' => $validated['proveedor'],
             'medicamento_id' => $validated['medicamento_id'],
@@ -312,7 +314,16 @@ class OperacionesSanitariasController extends Controller
             'estado' => 'EMITIDA',
         ]);
 
-        return back()->with('success', "Orden de Compra {$folio} emitida a {$validated['proveedor']} por $" . number_format($totalNeto, 0, ',', '.'));
+        AuditoriaSistema::registrar(
+            'EMITIR_OC',
+            'Órdenes de Compra',
+            "Emitió Orden de Compra {$folio} a {$validated['proveedor']} por $" . number_format($totalNeto, 0, ',', '.') . " neto."
+        );
+
+        return redirect(route('operaciones.index', ['tab' => 'oc']))
+            ->with('active_tab', 'oc')
+            ->with('oc_pdf_url', route('operaciones.oc.pdf', $oc))
+            ->with('success', "Orden de Compra {$folio} emitida a {$validated['proveedor']} por $" . number_format($totalNeto, 0, ',', '.') . " (neto).");
     }
 
     /**
@@ -339,7 +350,9 @@ class OperacionesSanitariasController extends Controller
 
         Farmacovigilancia::create($validated);
 
-        return back()->with('success', 'Reporte registrado oficialmente en el Libro Digital de Farmacovigilancia / SEREMI.');
+        return redirect(route('operaciones.index', ['tab' => 'ram']))
+            ->with('active_tab', 'ram')
+            ->with('success', 'Reporte registrado oficialmente en el Libro Digital de Farmacovigilancia / SEREMI.');
     }
 
     /**
@@ -378,7 +391,9 @@ class OperacionesSanitariasController extends Controller
         $lines = preg_split('/\r\n|\r|\n/', trim($rawContent));
 
         if (count($lines) < 2) {
-            return back()->with('webpay_error', 'El archivo CSV debe contener encabezados y al menos una fila de productos.');
+            return redirect(route('operaciones.index', ['tab' => 'oc']))
+                ->with('active_tab', 'oc')
+                ->with('webpay_error', 'El archivo CSV debe contener encabezados y al menos una fila de productos.');
         }
 
         $delimiter = str_contains($lines[0], ';') ? ';' : ',';
@@ -426,7 +441,9 @@ class OperacionesSanitariasController extends Controller
         }
 
         if (count($items) === 0) {
-            return back()->with('webpay_error', 'No se encontraron filas válidas en el CSV. Verifica usar la plantilla oficial.');
+            return redirect(route('operaciones.index', ['tab' => 'oc']))
+                ->with('active_tab', 'oc')
+                ->with('webpay_error', 'No se encontraron filas válidas en el CSV. Verifica usar la plantilla oficial.');
         }
 
         $folio = 'IMP-OC-' . str_pad((string) (ImportacionOc::count() + 101), 4, '0', STR_PAD_LEFT);
@@ -449,7 +466,10 @@ class OperacionesSanitariasController extends Controller
             "Importó archivo {$imp->archivo_nombre} ({$imp->folio_importacion}, {$imp->total_items} productos, {$imp->total_unidades} u.). Estado: PENDIENTE_OPERADOR."
         );
 
-        return back()->with('success', "Importación {$folio} cargada ({$imp->total_items} ítems, {$totalUnidades} u.). Paso siguiente: Revisión Operador.");
+        return redirect(route('operaciones.index', ['tab' => 'oc']))
+            ->with('active_tab', 'oc')
+            ->with('oc_pdf_url', route('operaciones.oc.csv-pdf', $imp))
+            ->with('success', "Importación {$folio} cargada ({$imp->total_items} ítems, {$totalUnidades} u.). Paso siguiente: Revisión Operador.");
     }
 
     /**
@@ -458,7 +478,9 @@ class OperacionesSanitariasController extends Controller
     public function revisarOperadorOc(ImportacionOc $importacion)
     {
         if ($importacion->estado_revision !== 'PENDIENTE_OPERADOR') {
-            return back()->with('webpay_error', "La importación {$importacion->folio_importacion} ya fue revisada por operador.");
+            return redirect(route('operaciones.index', ['tab' => 'oc']))
+                ->with('active_tab', 'oc')
+                ->with('webpay_error', "La importación {$importacion->folio_importacion} ya fue revisada por operador.");
         }
 
         $importacion->update([
@@ -474,7 +496,9 @@ class OperacionesSanitariasController extends Controller
             "Operador validó la importación CSV {$importacion->folio_importacion}. Pasa a Revisión Supervisor."
         );
 
-        return back()->with('success', "Revisión Operador completada para {$importacion->folio_importacion}. Ahora espera aprobación de Supervisor.");
+        return redirect(route('operaciones.index', ['tab' => 'oc']))
+            ->with('active_tab', 'oc')
+            ->with('success', "Revisión Operador completada para {$importacion->folio_importacion}. Ahora espera aprobación de Supervisor.");
     }
 
     /**
@@ -483,11 +507,15 @@ class OperacionesSanitariasController extends Controller
     public function aprobarSupervisorOc(ImportacionOc $importacion)
     {
         if (!auth()->check() || !in_array(auth()->user()->rol, ['admin', 'superadmin', 'qf'], true)) {
-            return back()->with('rbac_warning', 'Acceso Restringido: Solo un Supervisor (Administrador, Super Admin o Químico Farmacéutico) puede aprobar el ingreso al inventario.');
+            return redirect(route('operaciones.index', ['tab' => 'oc']))
+                ->with('active_tab', 'oc')
+                ->with('rbac_warning', 'Acceso Restringido: Solo un Supervisor (Administrador, Super Admin o Químico Farmacéutico) puede aprobar el ingreso al inventario.');
         }
 
         if ($importacion->estado_revision !== 'REVISADO_OPERADOR') {
-            return back()->with('webpay_error', "La importación {$importacion->folio_importacion} debe contar primero con la Revisión Operador.");
+            return redirect(route('operaciones.index', ['tab' => 'oc']))
+                ->with('active_tab', 'oc')
+                ->with('webpay_error', "La importación {$importacion->folio_importacion} debe contar primero con la Revisión Operador.");
         }
 
         DB::transaction(function () use ($importacion) {
@@ -533,7 +561,10 @@ class OperacionesSanitariasController extends Controller
             "Supervisor aprobó {$importacion->folio_importacion} e ingresó {$importacion->total_items} ítems ({$importacion->total_unidades} u.) al Inventario FEFO."
         );
 
-        return back()->with('success', "¡Importación {$importacion->folio_importacion} aprobada por Supervisor! Todos los lotes fueron agregados automáticamente al Inventario FEFO.");
+        return redirect(route('operaciones.index', ['tab' => 'oc']))
+            ->with('active_tab', 'oc')
+            ->with('oc_pdf_url', route('operaciones.oc.csv-pdf', $importacion))
+            ->with('success', "¡Importación {$importacion->folio_importacion} aprobada por Supervisor! Todos los lotes fueron agregados automáticamente al Inventario FEFO.");
     }
 
     /**
@@ -554,6 +585,108 @@ class OperacionesSanitariasController extends Controller
             "Rechazó la importación CSV {$importacion->folio_importacion}."
         );
 
-        return back()->with('success', "Importación {$importacion->folio_importacion} marcada como RECHAZADA.");
+        return redirect(route('operaciones.index', ['tab' => 'oc']))
+            ->with('active_tab', 'oc')
+            ->with('success', "Importación {$importacion->folio_importacion} marcada como RECHAZADA.");
+    }
+
+    /**
+     * Visualizar / Imprimir Orden de Compra Directa en formato A4 PDF
+     */
+    public function verOrdenCompraPdf(OrdenCompra $ordenCompra)
+    {
+        if (!auth()->check() || !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin', 'bodeguero'], true)) {
+            return redirect()->route('operaciones.index')->with('rbac_warning', 'Acceso Restringido: Solo personal autorizado puede visualizar Órdenes de Compra.');
+        }
+
+        $ordenCompra->load('medicamento');
+        $med = $ordenCompra->medicamento;
+
+        $lineas = [[
+            'codigo_barra' => $med->codigo_barra ?? '—',
+            'nombre_comercial' => $med->nombre_comercial ?? 'Medicamento solicitado',
+            'principio_activo' => $med->principio_activo ?? '—',
+            'laboratorio' => $med->laboratorio ?? $ordenCompra->proveedor,
+            'numero_lote' => 'Según despacho droguería',
+            'fecha_vencimiento' => 'Mín. 12 meses FEFO',
+            'cantidad' => (int) $ordenCompra->cantidad_solicitada,
+            'costo_unitario' => (float) $ordenCompra->costo_unitario_neto,
+            'subtotal_neto' => (float) $ordenCompra->total_neto,
+        ]];
+
+        $subtotalNeto = (float) $ordenCompra->total_neto;
+        $iva = round($subtotalNeto * 0.19);
+        $totalBruto = $subtotalNeto + $iva;
+
+        return view('operaciones.orden_compra_pdf', [
+            'tipoDocumento' => 'ORDEN DE COMPRA DIRECTA',
+            'folio' => $ordenCompra->folio_oc,
+            'proveedor' => $ordenCompra->proveedor,
+            'fechaEmision' => $ordenCompra->created_at ?? now(),
+            'estado' => $ordenCompra->estado,
+            'esCenabast' => stripos($ordenCompra->proveedor, 'CENABAST') !== false,
+            'lineas' => $lineas,
+            'totalUnidades' => (int) $ordenCompra->cantidad_solicitada,
+            'subtotalNeto' => $subtotalNeto,
+            'iva' => $iva,
+            'totalBruto' => $totalBruto,
+            'operadorNombre' => auth()->user()->name ?? 'Adquisiciones',
+            'operadorFecha' => ($ordenCompra->created_at ?? now())->format('d/m/Y H:i'),
+            'supervisorNombre' => 'Dirección Técnica / Administración',
+            'supervisorFecha' => ($ordenCompra->created_at ?? now())->format('d/m/Y H:i'),
+            'observaciones' => 'Despacho sujeto a control de Cadena de Frío DS 466 MINSAL y vigencia mínima FEFO.',
+        ]);
+    }
+
+    /**
+     * Visualizar / Imprimir Orden de Compra Masiva CSV en formato A4 PDF
+     */
+    public function verImportacionOcPdf(ImportacionOc $importacion)
+    {
+        if (!auth()->check() || !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin', 'bodeguero'], true)) {
+            return redirect()->route('operaciones.index')->with('rbac_warning', 'Acceso Restringido: Solo personal autorizado puede visualizar Órdenes de Compra.');
+        }
+
+        $importacion->load(['creador', 'operador', 'supervisor']);
+
+        $lineas = [];
+        foreach (($importacion->items_json ?? []) as $it) {
+            $cant = (int) ($it['stock_vitrina'] ?? 0) + (int) ($it['stock_bodega'] ?? 0);
+            $costo = (float) ($it['costo_unitario'] ?? 0);
+            $lineas[] = [
+                'codigo_barra' => $it['codigo_barra'] ?? '—',
+                'nombre_comercial' => $it['nombre_comercial'] ?? 'Producto',
+                'principio_activo' => $it['principio_activo'] ?? '—',
+                'laboratorio' => $it['laboratorio'] ?? $importacion->proveedor,
+                'numero_lote' => $it['numero_lote'] ?? '—',
+                'fecha_vencimiento' => $it['fecha_vencimiento'] ?? '—',
+                'cantidad' => $cant,
+                'costo_unitario' => $costo,
+                'subtotal_neto' => $cant * $costo,
+            ];
+        }
+
+        $subtotalNeto = (float) $importacion->total_neto;
+        $iva = round($subtotalNeto * 0.19);
+        $totalBruto = $subtotalNeto + $iva;
+
+        return view('operaciones.orden_compra_pdf', [
+            'tipoDocumento' => 'ORDEN DE COMPRA / RECEPCIÓN MASIVA CSV',
+            'folio' => $importacion->folio_importacion,
+            'proveedor' => $importacion->proveedor,
+            'fechaEmision' => $importacion->created_at ?? now(),
+            'estado' => str_replace('_', ' ', $importacion->estado_revision),
+            'esCenabast' => stripos($importacion->proveedor, 'CENABAST') !== false,
+            'lineas' => $lineas,
+            'totalUnidades' => (int) $importacion->total_unidades,
+            'subtotalNeto' => $subtotalNeto,
+            'iva' => $iva,
+            'totalBruto' => $totalBruto,
+            'operadorNombre' => $importacion->operador->name ?? 'Pendiente de firma Operador',
+            'operadorFecha' => $importacion->operador_revisado_at ? $importacion->operador_revisado_at->format('d/m/Y H:i') : 'En espera',
+            'supervisorNombre' => $importacion->supervisor->name ?? 'Pendiente de firma Supervisor',
+            'supervisorFecha' => $importacion->supervisor_aprobado_at ? $importacion->supervisor_aprobado_at->format('d/m/Y H:i') : 'En espera',
+            'observaciones' => $importacion->observaciones ?: "Archivo origen: {$importacion->archivo_nombre}",
+        ]);
     }
 }
