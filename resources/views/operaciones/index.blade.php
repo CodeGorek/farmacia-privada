@@ -11,7 +11,7 @@
          style="background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 50%, #047857 100%); box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.35);">
         <div>
             @if($esVendedor)
-                <span class="badge bg-info text-dark fw-bold px-3 py-1 rounded-pill mb-2">
+                <span class="badge bg-info text-dark fw-bold px-3 py-1 rounded-pill mb-2 text-wrap text-start">
                     <i class="bi bi-receipt me-1"></i>MÓDULO DE CAJA Y FACTURACIÓN SII
                 </span>
                 <h2 class="fw-extrabold mb-1">Mi Caja Z y Boletas Electrónicas SII</h2>
@@ -19,7 +19,7 @@
                     Apertura, arqueo y cierre de turno (Reporte Z), impresión de Boletas Electrónicas DTE 39 y emisión de Notas de Crédito DTE 61.
                 </p>
             @else
-                <span class="badge bg-warning text-dark fw-bold px-3 py-1 rounded-pill mb-2">
+                <span class="badge bg-warning text-dark fw-bold px-3 py-1 rounded-pill mb-2 text-wrap text-start">
                     <i class="bi bi-building-check me-1"></i>CUMPLIMIENTO SII • ISP • SEREMI • LEY CENABAST
                 </span>
                 <h2 class="fw-extrabold mb-1">Centro de Operaciones: Caja Z, Boletas SII, Cadena de Frío, Recall ISP y CENABAST</h2>
@@ -80,26 +80,26 @@
                         $efectivoEsperado = $fondoInicial + $efectivoHoy;
                     @endphp
                     <div class="row g-2 mb-3 text-center">
-                        <div class="col-3">
-                            <div class="p-2 rounded-3 bg-light border">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-light border h-100">
                                 <div class="text-muted" style="font-size: 0.7rem;">Fondo Inicial</div>
                                 <div class="fw-bold font-mono">${{ number_format($fondoInicial, 0, ',', '.') }}</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="p-2 rounded-3 bg-success-subtle border border-success-subtle">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-success-subtle border border-success-subtle h-100">
                                 <div class="text-success" style="font-size: 0.7rem;">Ventas Efectivo</div>
                                 <div class="fw-bold font-mono text-success">${{ number_format($efectivoHoy, 0, ',', '.') }}</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="p-2 rounded-3 bg-primary-subtle border border-primary-subtle">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-primary-subtle border border-primary-subtle h-100">
                                 <div class="text-primary" style="font-size: 0.7rem;">TBK Débito/Créd.</div>
                                 <div class="fw-bold font-mono text-primary">${{ number_format($debitoHoy + $creditoHoy, 0, ',', '.') }}</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="p-2 rounded-3 bg-warning-subtle border border-warning-subtle">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-warning-subtle border border-warning-subtle h-100">
                                 <div class="text-dark fw-semibold" style="font-size: 0.7rem;">Esperado Gaveta</div>
                                 <div class="fw-extrabold font-mono text-dark">${{ number_format($efectivoEsperado, 0, ',', '.') }}</div>
                             </div>

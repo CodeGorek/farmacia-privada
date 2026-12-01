@@ -300,9 +300,9 @@
                                     </div>
                                 </td>
                                 <td class="text-center font-mono fw-semibold">{{ $item['stock_bodega'] }} u.</td>
-                                <td class="text-end">
-                                    <a href="{{ route('pos.index') }}?scan={{ $item['codigo_barra'] }}" class="btn btn-sm btn-verde-medico rounded-3 px-3">
-                                        <i class="bi bi-cart-plus me-1"></i>Dispensar
+                                <td class="text-end text-nowrap">
+                                    <a href="{{ route('pos.index') }}?scan={{ $item['codigo_barra'] }}" class="btn btn-sm btn-verde-medico rounded-3 px-3 d-inline-flex align-items-center gap-1 text-nowrap">
+                                        <i class="bi bi-cart-plus"></i><span>Dispensar</span>
                                     </a>
                                 </td>
                             </tr>
@@ -326,13 +326,12 @@
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover mb-0 align-middle">
+                        <table class="table table-sm table-hover mb-0 align-middle">
                             <thead class="table-light text-muted small text-uppercase">
                                 <tr>
-                                    <th>Medicamento</th>
-                                    <th>Lote</th>
-                                    <th>Caducidad</th>
-                                    <th class="text-end">Stock</th>
+                                    <th class="ps-3">Medicamento</th>
+                                    <th>Lote y Caducidad</th>
+                                    <th class="text-end pe-3">Stock</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -341,24 +340,26 @@
                                         $diasRestantes = (int) now()->startOfDay()->diffInDays($lote->fecha_vencimiento, false);
                                     @endphp
                                     <tr>
-                                        <td>
+                                        <td class="ps-3 py-2">
                                             <div class="fw-bold small">{{ $lote->medicamento->nombre_comercial ?? 'N/A' }}</div>
                                             <div class="text-muted font-mono" style="font-size: 0.72rem;">{{ $lote->medicamento->codigo_barra ?? '' }}</div>
                                         </td>
-                                        <td><span class="badge bg-dark font-mono">{{ $lote->numero_lote }}</span></td>
-                                        <td>
-                                            <div class="fw-bold {{ $diasRestantes <= 30 ? 'text-danger' : 'text-warning-emphasis' }} small">
-                                                {{ $lote->fecha_vencimiento->format('d/m/Y') }}
+                                        <td class="py-2 text-nowrap">
+                                            <div class="d-flex align-items-center gap-1 mb-1">
+                                                <span class="badge bg-dark font-mono">{{ $lote->numero_lote }}</span>
+                                                <span class="badge {{ $diasRestantes <= 30 ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size: 0.68rem;">
+                                                    {{ $diasRestantes }}d
+                                                </span>
                                             </div>
-                                            <span class="badge {{ $diasRestantes <= 30 ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size: 0.68rem;">
-                                                En {{ $diasRestantes }} días
-                                            </span>
+                                            <div class="fw-semibold {{ $diasRestantes <= 30 ? 'text-danger' : 'text-muted' }}" style="font-size: 0.74rem;">
+                                                Vence {{ $lote->fecha_vencimiento->format('d/m/Y') }}
+                                            </div>
                                         </td>
-                                        <td class="text-end fw-bold font-mono">{{ $lote->stock_vitrina }} u.</td>
+                                        <td class="text-end fw-bold font-mono text-nowrap pe-3">{{ $lote->stock_vitrina }} u.</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="4" class="text-center py-4 text-muted">
+                                        <td colspan="3" class="text-center py-4 text-muted">
                                             <i class="bi bi-check2-all text-success fs-3 d-block"></i>
                                             Sin lotes próximos a vencer en los siguientes 90 días.
                                         </td>

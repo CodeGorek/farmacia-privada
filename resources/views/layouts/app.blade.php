@@ -324,16 +324,21 @@
         <nav id="appSidebar" class="bg-azul-sanitario text-white p-3 d-flex flex-column justify-content-between sidebar">
             <div>
                 <!-- Marca Oficial con Escudo Vectorial 3D -->
-                <div class="brand-box d-flex align-items-center gap-3 mb-3">
-                    <svg width="42" height="42" class="flex-shrink-0">
-                        <use href="#icon-pharmacore-logo"></use>
-                    </svg>
-                    <div>
-                        <h6 class="fw-extrabold mb-0 text-white tracking-tight">PharmaCore ERP</h6>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle small mt-1" style="font-size: 0.66rem;">
-                            DS 466 MINSAL • SII • FEFO
-                        </span>
+                <div class="brand-box d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <svg width="42" height="42" class="flex-shrink-0">
+                            <use href="#icon-pharmacore-logo"></use>
+                        </svg>
+                        <div>
+                            <h6 class="fw-extrabold mb-0 text-white tracking-tight">PharmaCore ERP</h6>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle small mt-1" style="font-size: 0.66rem;">
+                                DS 466 MINSAL • SII • FEFO
+                            </span>
+                        </div>
                     </div>
+                    <button type="button" id="btnCloseSidebar" class="btn btn-sm btn-outline-light d-lg-none rounded-3 px-2 py-1" aria-label="Cerrar menú">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
                 </div>
 
                 <!-- Tarjeta de Identidad del Funcionario Autenticado -->
@@ -632,6 +637,7 @@
         };
         (function() {
             const btn = document.getElementById('btnToggleSidebar');
+            const btnClose = document.getElementById('btnCloseSidebar');
             const sidebar = document.getElementById('appSidebar');
             const backdrop = document.getElementById('sidebarBackdrop');
             if (btn && sidebar && backdrop) {
@@ -643,7 +649,13 @@
                     sidebar.classList.toggle('sidebar-open');
                     backdrop.classList.toggle('show');
                 });
+                if (btnClose) {
+                    btnClose.addEventListener('click', close);
+                }
                 backdrop.addEventListener('click', close);
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') close();
+                });
             }
         })();
     </script>
