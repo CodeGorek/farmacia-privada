@@ -7,6 +7,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -41,5 +43,23 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return response()->view('errors.429', [], 429);
+        });
+
+        // Evitar pantalla cruda "419 Page Expired" cuando expira la sesión por seguridad o al pulsar Salir
+        $exceptions->render(function (TokenMismatchException $e, Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Tu sesión expiró por seguridad. Recarga la página e inicia sesión nuevamente.',
+                ], 419);
+            }
+
+            if ($request->is('logout')) {
+                return redirect()->route('login');
+            }
+
+            return redirect()->route('login')->withErrors([
+                'identificador' => 'Tu sesión expiró por inactividad o cambio de seguridad. Por favor ingresa nuevamente.',
+            ]);
         });
     })->create();
