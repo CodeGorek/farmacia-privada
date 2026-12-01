@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasHashedRouteKey;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -9,7 +10,7 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, HasHashedRouteKey;
 
     protected $fillable = [
         'rut',
@@ -62,6 +63,25 @@ class User extends Authenticatable
     public function turnos(): HasMany
     {
         return $this->hasMany(TurnoPersonal::class);
+    }
+
+    /**
+     * Retorna el número de caja (1, 2, 3 o 4) asignado al funcionario en su turno vigente o más reciente.
+     */
+    public function cajaAsignada(): int
+    {
+        $turnoVigente = $this->turnos()
+            ->whereDate('fecha_inicio', '<=', today())
+            ->whereDate('fecha_fin', '>=', today())
+            ->latest('id')
+            ->first();
+
+        if ($turnoVigente && $turnoVigente->numero_caja) {
+            return (int) $turnoVigente->numero_caja;
+        }
+
+        $ultimoTurno = $this->turnos()->latest('id')->first();
+        return $ultimoTurno && $ultimoTurno->numero_caja ? (int) $ultimoTurno->numero_caja : 1;
     }
 
     public function ausencias(): HasMany

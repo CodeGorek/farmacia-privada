@@ -10,7 +10,7 @@
             <p class="text-muted mb-0">Inscripción de pacientes/clientes frecuentes con vinculación automática al Switch de Convenios en Caja POS.</p>
         </div>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fs-6">
-            {{ $clientes->count() }} clientes registrados
+            {{ $clientes->count() }} {{ $clientes->count() === 1 ? 'cliente registrado' : 'clientes registrados' }}
         </span>
     </div>
 
@@ -102,29 +102,34 @@
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover mb-0 align-middle">
+                        <table class="table table-sm table-hover mb-0 align-middle">
                             <thead class="table-light text-muted small text-uppercase">
                                 <tr>
-                                    <th>RUT</th>
-                                    <th>Cliente</th>
+                                    <th class="ps-3">RUT</th>
+                                    <th>Cliente y Dirección</th>
                                     <th>Contacto</th>
-                                    <th>Convenio</th>
-                                    <th>Observaciones</th>
+                                    <th class="pe-3">Convenio y Notas</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse($clientes as $cli)
                                     <tr>
-                                        <td class="font-mono fw-bold text-primary">{{ \App\Models\Cliente::formatearRut($cli->rut) }}</td>
-                                        <td>
+                                        <td class="ps-3 font-mono fw-bold text-primary text-nowrap">{{ \App\Models\Cliente::formatearRut($cli->rut) }}</td>
+                                        <td class="py-2">
                                             <div class="fw-bold">{{ $cli->nombre_completo }}</div>
                                             <div class="text-muted small">{{ $cli->direccion ?: 'Sin dirección registrada' }}</div>
                                         </td>
                                         <td class="small">
-                                            <div><i class="bi bi-telephone me-1 text-muted"></i>{{ $cli->telefono ?: '—' }}</div>
-                                            <div class="text-muted"><i class="bi bi-envelope me-1"></i>{{ $cli->email ?: '—' }}</div>
+                                            <div class="d-flex align-items-center gap-1 text-nowrap">
+                                                <i class="bi bi-telephone text-muted"></i>
+                                                <span>{{ $cli->telefono ?: '—' }}</span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1 text-muted text-nowrap">
+                                                <i class="bi bi-envelope"></i>
+                                                <span>{{ $cli->email ?: '—' }}</span>
+                                            </div>
                                         </td>
-                                        <td>
+                                        <td class="pe-3">
                                             @if($cli->convenio)
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle">
                                                     {{ $cli->convenio->nombre }}
@@ -132,12 +137,14 @@
                                             @else
                                                 <span class="badge bg-light text-muted border">Particular</span>
                                             @endif
+                                            @if($cli->observaciones)
+                                                <div class="small text-muted mt-1">{{ $cli->observaciones }}</div>
+                                            @endif
                                         </td>
-                                        <td class="small text-muted">{{ $cli->observaciones ?: '—' }}</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="5" class="text-center text-muted py-4">No se encontraron clientes registrados.</td>
+                                        <td colspan="4" class="text-center text-muted py-4">No se encontraron clientes registrados.</td>
                                     </tr>
                                 @endforelse
                             </tbody>

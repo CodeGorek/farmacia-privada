@@ -8,7 +8,9 @@ use App\Models\Medicamento;
 use App\Models\CajaTurno;
 use App\Models\BitacoraTemperatura;
 use App\Models\OrdenCompra;
+use App\Models\ImportacionOc;
 use App\Models\Farmacovigilancia;
+use App\Models\AuditoriaSistema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -17,13 +19,34 @@ class OperacionesSanitariasController extends Controller
     /**
      * Centro de Operaciones Sanitarias, Caja Z, CENABAST, Cadena de Frío y Farmacovigilancia
      */
-    public function index()
+    public function index(Request $request)
     {
-        $cajaActual = CajaTurno::with('user')->where('estado', 'ABIERTA')->latest()->first();
-        $historialCajas = CajaTurno::with('user')->orderBy('id', 'desc')->take(10)->get();
+        $user = auth()->user();
+        $cajaAsignadaUsuario = $user ? $user->cajaAsignada() : 1;
 
-        // Totales reales del día para el Arqueo Z en tiempo real
-        $ventasActivasHoy = Venta::whereDate('created_at', today())->where('anulada', false);
+        // Admin/SuperAdmin pueden inspeccionar cualquiera de las 4 cajas (?caja=1..4); los demás ven su caja asignada por turno
+        if ($user && $user->isAdminOrSuper() && in_array((int) $request->query('caja'), [1, 2, 3, 4], true)) {
+            $numeroCaja = (int) $request->query('caja');
+        } else {
+            $numeroCaja = $cajaAsignadaUsuario;
+        }
+
+        $cajaActual = CajaTurno::with('user')
+            ->where('numero_caja', $numeroCaja)
+            ->where('estado', 'ABIERTA')
+            ->latest()
+            ->first();
+
+        $historialCajas = CajaTurno::with('user')
+            ->where('numero_caja', $numeroCaja)
+            ->orderBy('id', 'desc')
+            ->take(10)
+            ->get();
+
+        // Totales reales del día EXCLUSIVOS de esta Caja #X para el Arqueo Z independiente
+        $ventasActivasHoy = Venta::whereDate('created_at', today())
+            ->where('anulada', false)
+            ->where('numero_caja', $numeroCaja);
         $efectivoHoy = (float) (clone $ventasActivasHoy)->where('metodo_pago', 'efectivo')->sum('total');
         $debitoHoy = (float) (clone $ventasActivasHoy)->whereIn('metodo_pago', ['debito', 'prepago'])->sum('total');
         $creditoHoy = (float) (clone $ventasActivasHoy)->where('metodo_pago', 'credito')->sum('total');
@@ -36,11 +59,14 @@ class OperacionesSanitariasController extends Controller
 
         $temperaturas = BitacoraTemperatura::with('user')->latest()->take(10)->get();
         $ordenesCompra = OrdenCompra::with('medicamento')->latest()->take(12)->get();
+        $importacionesOc = ImportacionOc::with(['creador', 'operador', 'supervisor'])->latest()->take(15)->get();
         $reportesRam = Farmacovigilancia::with(['medicamento', 'user'])->latest()->take(10)->get();
         $medicamentos = Medicamento::with('lotes')->orderBy('nombre_comercial')->get();
         $lotes = Lote::with('medicamento')->orderBy('fecha_vencimiento', 'asc')->get();
 
         return view('operaciones.index', compact(
+            'numeroCaja',
+            'cajaAsignadaUsuario',
             'cajaActual',
             'historialCajas',
             'efectivoHoy',
@@ -50,6 +76,7 @@ class OperacionesSanitariasController extends Controller
             'ultimasVentas',
             'temperaturas',
             'ordenesCompra',
+            'importacionesOc',
             'reportesRam',
             'medicamentos',
             'lotes'
@@ -93,6 +120,12 @@ class OperacionesSanitariasController extends Controller
             ]);
         });
 
+        AuditoriaSistema::registrar(
+            'ANULAR_VENTA_NC61',
+            'Operaciones Tributarias SII',
+            "Emitió Nota de Crédito DTE 61 para Venta #{$venta->id} ({$venta->folio_dte_sii}) por $" . number_format((float) $venta->total, 0, ',', '.') . " con reintegro FEFO."
+        );
+
         return back()->with('success', "Nota de Crédito Electrónica SII (DTE 61) emitida para Venta #{$venta->id}. Todas las unidades fueron reintegradas a sus lotes FEFO originales.");
     }
 
@@ -103,24 +136,37 @@ class OperacionesSanitariasController extends Controller
     {
         $request->validate([
             'fondo_fijo_inicial' => 'required|numeric|min:0',
+            'numero_caja' => 'nullable|integer|in:1,2,3,4',
             'observaciones' => 'nullable|string|max:200',
         ]);
 
-        CajaTurno::where('estado', 'ABIERTA')->update(['estado' => 'CERRADA', 'cierre_at' => now()]);
+        $user = auth()->user();
+        $numCaja = ($user && $user->isAdminOrSuper() && $request->filled('numero_caja'))
+            ? (int) $request->numero_caja
+            : ($user ? $user->cajaAsignada() : 1);
+
+        // Solo cierra la sesión anterior de ESTA misma caja (#1, #2, #3 o #4), manteniendo las otras cajas independientes
+        CajaTurno::where('numero_caja', $numCaja)
+            ->where('estado', 'ABIERTA')
+            ->update(['estado' => 'CERRADA', 'cierre_at' => now()]);
 
         CajaTurno::create([
             'user_id' => auth()->id(),
+            'numero_caja' => $numCaja,
             'estado' => 'ABIERTA',
             'fondo_fijo_inicial' => $request->fondo_fijo_inicial,
             'apertura_at' => now(),
-            'observaciones' => $request->observaciones ?: 'Apertura normal de turno POS',
+            'observaciones' => $request->observaciones ?: "Apertura Turno Caja #{$numCaja}",
         ]);
 
-        return back()->with('success', 'Apertura de Caja registrada correctamente con fondo fijo inicial.');
+        AuditoriaSistema::registrar('ABRIR_CAJA', 'Caja Z', "Abrió Caja #{$numCaja} con fondo fijo $" . number_format((float) $request->fondo_fijo_inicial, 0, ',', '.') . ".");
+
+        return redirect()->route('operaciones.index', ['caja' => $numCaja])
+            ->with('success', "Apertura de Caja #{$numCaja} registrada correctamente con fondo fijo inicial.");
     }
 
     /**
-     * Realizar Arqueo y Cierre de Caja Z (Cuadratura de Efectivo vs Sistema + Transbank)
+     * Realizar Arqueo y Cierre de Caja Z independiente para la caja correspondiente
      */
     public function cerrarCajaZ(Request $request, CajaTurno $caja)
     {
@@ -129,7 +175,10 @@ class OperacionesSanitariasController extends Controller
             'observaciones' => 'nullable|string|max:200',
         ]);
 
-        $ventasActivasHoy = Venta::whereDate('created_at', today())->where('anulada', false);
+        $numCaja = (int) ($caja->numero_caja ?? 1);
+        $ventasActivasHoy = Venta::whereDate('created_at', today())
+            ->where('anulada', false)
+            ->where('numero_caja', $numCaja);
         $efectivoSistema = (float) (clone $ventasActivasHoy)->where('metodo_pago', 'efectivo')->sum('total');
         $debitoSistema = (float) (clone $ventasActivasHoy)->whereIn('metodo_pago', ['debito', 'prepago'])->sum('total');
         $creditoSistema = (float) (clone $ventasActivasHoy)->where('metodo_pago', 'credito')->sum('total');
@@ -148,10 +197,22 @@ class OperacionesSanitariasController extends Controller
             'efectivo_fisico_declarado' => $declarado,
             'diferencia_arqueo' => $diferencia,
             'cierre_at' => now(),
-            'observaciones' => $request->observaciones ?: 'Cierre Z de turno conforme',
+            'observaciones' => $request->observaciones ?: "Cierre Z Caja #{$numCaja} conforme",
         ]);
 
-        return back()->with('success', "Reporte Z de Cierre de Caja emitido. Diferencia de arqueo: $" . number_format($diferencia, 0, ',', '.'));
+        AuditoriaSistema::registrar('CERRAR_CAJA_Z', 'Caja Z', "Emitió Cierre Z de Caja #{$numCaja}. Diferencia arqueo: $" . number_format($diferencia, 0, ',', '.') . ".");
+
+        return redirect()->route('operaciones.index', ['caja' => $numCaja])
+            ->with('success', "Reporte Z de Cierre de Caja #{$numCaja} emitido. Diferencia de arqueo: $" . number_format($diferencia, 0, ',', '.'));
+    }
+
+    /**
+     * Comprobante Imprimible de Reporte Z (Cierre de Caja por Turno)
+     */
+    public function verReporteZ(CajaTurno $caja)
+    {
+        $caja->load('user');
+        return view('operaciones.reporte_z', compact('caja'));
     }
 
     /**
@@ -159,6 +220,10 @@ class OperacionesSanitariasController extends Controller
      */
     public function storeTemperatura(Request $request)
     {
+        if (auth()->check() && !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin'], true)) {
+            AuditoriaSistema::registrar('ACCESO_DENEGADO_RBAC', 'Cadena de Frío ISP', 'Intento no autorizado de registrar temperatura DS 466.');
+            return redirect()->route('operaciones.index')->with('rbac_warning', 'Acceso Restringido: Solo Dirección Técnica o Administración pueden registrar controles térmicos ISP.');
+        }
         $validated = $request->validate([
             'jornada' => 'required|string|max:30',
             'temp_sala' => 'required|numeric',
@@ -255,6 +320,10 @@ class OperacionesSanitariasController extends Controller
      */
     public function storeFarmacovigilancia(Request $request)
     {
+        if (auth()->check() && !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin'], true)) {
+            AuditoriaSistema::registrar('ACCESO_DENEGADO_RBAC', 'Farmacovigilancia ISP', 'Intento no autorizado de registrar reporte RAM.');
+            return redirect()->route('operaciones.index')->with('rbac_warning', 'Acceso Restringido: Solo el Químico Farmacéutico o Administración pueden emitir notificaciones RAM al ISP.');
+        }
         $validated = $request->validate([
             'tipo_registro' => 'required|in:RAM_ISP,RECLAMO_SEREMI,SUGERENCIA',
             'rut_paciente' => 'required|string|max:20',
@@ -271,5 +340,220 @@ class OperacionesSanitariasController extends Controller
         Farmacovigilancia::create($validated);
 
         return back()->with('success', 'Reporte registrado oficialmente en el Libro Digital de Farmacovigilancia / SEREMI.');
+    }
+
+    /**
+     * Descargar plantilla CSV de Orden de Compra para carga masiva al inventario
+     */
+    public function descargarPlantillaOcCsv()
+    {
+        $csv = "\xEF\xBB\xBF"
+            . "codigo_barra;nombre_comercial;principio_activo;laboratorio;numero_lote;fecha_elaboracion;fecha_vencimiento;stock_vitrina;stock_bodega;costo_unitario;precio_unitario\n"
+            . "780123456010;Ibuprofeno 600mg Caja x20;Ibuprofeno;Laboratorio Chile;LOT-IBU-2027A;2026-01-15;2028-01-15;15;60;1450;3490\n"
+            . "780123456011;Omeprazol 20mg Caja x30;Omeprazol;Laboratorio Saval;LOT-OME-2027B;2026-02-01;2027-11-30;20;80;1200;2990\n";
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="plantilla_orden_compra_pharmacore.csv"',
+        ]);
+    }
+
+    /**
+     * Opción 1 Orden de Compra: Importar archivo CSV (queda en estado PENDIENTE_OPERADOR)
+     */
+    public function importarOcCsv(Request $request)
+    {
+        if (auth()->check() && !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin', 'bodeguero'], true)) {
+            return back()->with('rbac_warning', 'Acceso Restringido: No tienes permisos para importar órdenes de compra CSV.');
+        }
+
+        $request->validate([
+            'proveedor_csv' => 'required|string|max:120',
+            'archivo_csv' => 'required|file|mimes:csv,txt|max:4096',
+        ]);
+
+        $file = $request->file('archivo_csv');
+        $rawContent = file_get_contents($file->getRealPath());
+        $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', (string) $rawContent);
+        $lines = preg_split('/\r\n|\r|\n/', trim($rawContent));
+
+        if (count($lines) < 2) {
+            return back()->with('webpay_error', 'El archivo CSV debe contener encabezados y al menos una fila de productos.');
+        }
+
+        $delimiter = str_contains($lines[0], ';') ? ';' : ',';
+        $headers = array_map(fn($h) => strtolower(trim($h)), str_getcsv($lines[0], $delimiter));
+
+        $items = [];
+        $totalUnidades = 0;
+        $totalNeto = 0;
+
+        for ($i = 1; $i < count($lines); $i++) {
+            if (trim($lines[$i]) === '') continue;
+            $cols = str_getcsv($lines[$i], $delimiter);
+            $row = [];
+            foreach ($headers as $idx => $key) {
+                $row[$key] = isset($cols[$idx]) ? trim($cols[$idx]) : '';
+            }
+
+            $cleanStr = fn($v) => trim(strip_tags((string) $v), " \t\n\r\0\x0B=+@");
+            $codigo = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) ($row['codigo_barra'] ?? ''));
+            $nombre = $cleanStr($row['nombre_comercial'] ?? '');
+            if ($codigo === '' || $nombre === '') continue;
+
+            $vit = max(0, (int) ($row['stock_vitrina'] ?? 0));
+            $bod = max(0, (int) ($row['stock_bodega'] ?? 0));
+            $costo = max(0, (float) ($row['costo_unitario'] ?? 0));
+            $precio = max(0, (float) ($row['precio_unitario'] ?? ($costo * 2)));
+            $unidadesLinea = $vit + $bod;
+
+            $items[] = [
+                'codigo_barra' => $codigo,
+                'nombre_comercial' => $nombre,
+                'principio_activo' => $cleanStr($row['principio_activo'] ?? '') ?: 'Principio Activo',
+                'laboratorio' => $cleanStr($row['laboratorio'] ?? '') ?: $cleanStr($request->proveedor_csv),
+                'numero_lote' => $cleanStr($row['numero_lote'] ?? '') ?: ('LOT-CSV-' . date('Ym') . '-' . $i),
+                'fecha_elaboracion' => ($row['fecha_elaboracion'] ?? '') ?: today()->subMonth()->format('Y-m-d'),
+                'fecha_vencimiento' => ($row['fecha_vencimiento'] ?? '') ?: today()->addYear()->format('Y-m-d'),
+                'stock_vitrina' => $vit,
+                'stock_bodega' => $bod,
+                'costo_unitario' => $costo,
+                'precio_unitario' => $precio,
+            ];
+
+            $totalUnidades += $unidadesLinea;
+            $totalNeto += ($unidadesLinea * $costo);
+        }
+
+        if (count($items) === 0) {
+            return back()->with('webpay_error', 'No se encontraron filas válidas en el CSV. Verifica usar la plantilla oficial.');
+        }
+
+        $folio = 'IMP-OC-' . str_pad((string) (ImportacionOc::count() + 101), 4, '0', STR_PAD_LEFT);
+        $imp = ImportacionOc::create([
+            'folio_importacion' => $folio,
+            'proveedor' => $request->proveedor_csv,
+            'archivo_nombre' => $file->getClientOriginalName(),
+            'items_json' => $items,
+            'total_items' => count($items),
+            'total_unidades' => $totalUnidades,
+            'total_neto' => $totalNeto,
+            'estado_revision' => 'PENDIENTE_OPERADOR',
+            'creado_por_id' => auth()->id(),
+            'observaciones' => 'Cargado vía CSV. Pendiente de Revisión Operador y aprobación de Supervisor.',
+        ]);
+
+        AuditoriaSistema::registrar(
+            'IMPORTAR_OC_CSV',
+            'Órdenes de Compra CSV',
+            "Importó archivo {$imp->archivo_nombre} ({$imp->folio_importacion}, {$imp->total_items} productos, {$imp->total_unidades} u.). Estado: PENDIENTE_OPERADOR."
+        );
+
+        return back()->with('success', "Importación {$folio} cargada ({$imp->total_items} ítems, {$totalUnidades} u.). Paso siguiente: Revisión Operador.");
+    }
+
+    /**
+     * Paso 1: Revisión Operador (verifica cantidades y lotes antes de pasar al Supervisor)
+     */
+    public function revisarOperadorOc(ImportacionOc $importacion)
+    {
+        if ($importacion->estado_revision !== 'PENDIENTE_OPERADOR') {
+            return back()->with('webpay_error', "La importación {$importacion->folio_importacion} ya fue revisada por operador.");
+        }
+
+        $importacion->update([
+            'estado_revision' => 'REVISADO_OPERADOR',
+            'operador_id' => auth()->id(),
+            'operador_revisado_at' => now(),
+            'observaciones' => 'Verificado físicamente por Operador. Listo para aprobación final de Supervisor.',
+        ]);
+
+        AuditoriaSistema::registrar(
+            'REVISION_OPERADOR_OC',
+            'Órdenes de Compra CSV',
+            "Operador validó la importación CSV {$importacion->folio_importacion}. Pasa a Revisión Supervisor."
+        );
+
+        return back()->with('success', "Revisión Operador completada para {$importacion->folio_importacion}. Ahora espera aprobación de Supervisor.");
+    }
+
+    /**
+     * Paso 2: Revisión Supervisor -> Aprueba e ingresa automáticamente medicamentos y lotes al Inventario FEFO
+     */
+    public function aprobarSupervisorOc(ImportacionOc $importacion)
+    {
+        if (!auth()->check() || !in_array(auth()->user()->rol, ['admin', 'superadmin', 'qf'], true)) {
+            return back()->with('rbac_warning', 'Acceso Restringido: Solo un Supervisor (Administrador, Super Admin o Químico Farmacéutico) puede aprobar el ingreso al inventario.');
+        }
+
+        if ($importacion->estado_revision !== 'REVISADO_OPERADOR') {
+            return back()->with('webpay_error', "La importación {$importacion->folio_importacion} debe contar primero con la Revisión Operador.");
+        }
+
+        DB::transaction(function () use ($importacion) {
+            foreach (($importacion->items_json ?? []) as $item) {
+                $med = Medicamento::firstOrCreate(
+                    ['codigo_barra' => $item['codigo_barra']],
+                    [
+                        'nombre_comercial' => $item['nombre_comercial'],
+                        'principio_activo' => $item['principio_activo'] ?? 'Principio Activo',
+                        'laboratorio' => $item['laboratorio'] ?? $importacion->proveedor,
+                        'es_medicamento' => true,
+                        'categoria_producto' => 'Medicamento',
+                        'precio_unitario' => (float) ($item['precio_unitario'] ?? 0),
+                        'costo_neto_referencia' => (float) ($item['costo_unitario'] ?? 0),
+                        'stock_minimo' => 10,
+                        'requiere_receta' => false,
+                        'es_controlado' => false,
+                    ]
+                );
+
+                Lote::create([
+                    'medicamento_id' => $med->id,
+                    'numero_lote' => $item['numero_lote'],
+                    'fecha_elaboracion' => $item['fecha_elaboracion'],
+                    'fecha_vencimiento' => $item['fecha_vencimiento'],
+                    'stock_vitrina' => (int) ($item['stock_vitrina'] ?? 0),
+                    'stock_bodega' => (int) ($item['stock_bodega'] ?? 0),
+                    'costo_unitario_compra' => (float) ($item['costo_unitario'] ?? 0),
+                ]);
+            }
+
+            $importacion->update([
+                'estado_revision' => 'APROBADO_SUPERVISOR',
+                'supervisor_id' => auth()->id(),
+                'supervisor_aprobado_at' => now(),
+                'observaciones' => 'Aprobado por Supervisor e ingresado automáticamente al Inventario FEFO.',
+            ]);
+        });
+
+        AuditoriaSistema::registrar(
+            'APROBACION_SUPERVISOR_OC',
+            'Órdenes de Compra CSV',
+            "Supervisor aprobó {$importacion->folio_importacion} e ingresó {$importacion->total_items} ítems ({$importacion->total_unidades} u.) al Inventario FEFO."
+        );
+
+        return back()->with('success', "¡Importación {$importacion->folio_importacion} aprobada por Supervisor! Todos los lotes fueron agregados automáticamente al Inventario FEFO.");
+    }
+
+    /**
+     * Rechazar una importación CSV
+     */
+    public function rechazarOcCsv(ImportacionOc $importacion)
+    {
+        $importacion->update([
+            'estado_revision' => 'RECHAZADO',
+            'supervisor_id' => auth()->id(),
+            'supervisor_aprobado_at' => now(),
+            'observaciones' => 'Rechazado durante el proceso de revisión.',
+        ]);
+
+        AuditoriaSistema::registrar(
+            'RECHAZAR_OC_CSV',
+            'Órdenes de Compra CSV',
+            "Rechazó la importación CSV {$importacion->folio_importacion}."
+        );
+
+        return back()->with('success', "Importación {$importacion->folio_importacion} marcada como RECHAZADA.");
     }
 }

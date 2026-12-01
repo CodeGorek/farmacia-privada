@@ -28,7 +28,7 @@
                         <span class="small fw-bold text-uppercase" style="color: #34D399; font-size: 0.72rem; letter-spacing: 0.6px;">
                             <i class="bi bi-upc-scan me-1"></i>Verificador Rápido de Precio y Lote (Pistola HID)
                         </span>
-                        <button type="button" id="btnRefreshNow" class="btn btn-sm btn-link text-white-50 text-decoration-none p-0 small">
+                        <button type="button" id="btnRefreshNow" class="btn btn-xs btn-outline-light rounded-pill px-2.5 py-0.5 small fw-semibold">
                             <i class="bi bi-arrow-clockwise me-1"></i>Sincronizar
                         </button>
                     </div>
@@ -131,7 +131,7 @@
                         <i class="bi bi-shield-lock"></i>
                     </div>
                 </div>
-                <h4 class="fw-extrabold text-dark mb-1 font-mono"><span id="kpiControlados">{{ $totalControlados }}</span> <small class="fs-6 fw-normal">recetas</small></h4>
+                <h4 class="fw-extrabold text-dark mb-1 font-mono"><span id="kpiControlados">{{ $totalControlados }}</span> <small class="fs-6 fw-normal">{{ $totalControlados === 1 ? 'receta' : 'recetas' }}</small></h4>
                 <div class="text-muted" style="font-size: 0.75rem;">
                     Fiscalización ISP / SEREMI
                 </div>
@@ -209,9 +209,30 @@
                 <i class="bi bi-boxes text-primary me-2"></i>
                 <span>Monitor de Disponibilidad en Vitrina, Bodega y Lote Activo FEFO</span>
             </div>
-            <a href="{{ route('inventario.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                <i class="bi bi-arrow-left-right me-1"></i>Gestionar Lotes y Traspasos
-            </a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('dashboard.exportar-excel') }}" class="btn btn-sm btn-success fw-bold rounded-pill px-3">
+                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar Excel
+                </a>
+                <a href="{{ route('dashboard.exportar-pdf') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Reporte PDF
+                </a>
+                <div class="d-flex align-items-center gap-1 bg-light border rounded-pill px-2 py-1">
+                    <span class="small fw-bold text-muted ps-1">Ordenar:</span>
+                    <select id="selectOrdenFefo" class="form-select form-select-sm border-0 bg-transparent fw-bold py-0" style="width: auto;">
+                        <option value="vencimiento" selected>Vencimiento FEFO</option>
+                        <option value="vitrina">Stock Vitrina</option>
+                        <option value="bodega">Stock Bodega</option>
+                        <option value="precio">Precio Unitario</option>
+                        <option value="nombre">Nombre A-Z</option>
+                    </select>
+                    <button type="button" id="btnToggleDireccionFefo" class="btn btn-xs btn-dark rounded-pill px-2 py-0 small fw-bold" data-dir="asc" title="Cambiar orden Ascendente / Descendente">
+                        <i class="bi bi-sort-up me-1"></i>Asc
+                    </button>
+                </div>
+                <a href="{{ route('inventario.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    <i class="bi bi-arrow-left-right me-1"></i>Gestionar Lotes
+                </a>
+            </div>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -234,8 +255,12 @@
                                 $pct = min(100, round(($item['stock_vitrina'] / max(1, $item['stock_minimo'] * 2)) * 100));
                                 $barColor = $item['stock_vitrina'] < $item['stock_minimo'] ? 'bg-danger' : 'bg-success';
                             @endphp
-                            <tr>
-                                <td class="font-mono small fw-bold text-secondary">
+                            <tr data-sort-nombre="{{ strtolower($item['nombre_comercial']) }}"
+                                data-sort-precio="{{ (float) $item['precio_unitario'] }}"
+                                data-sort-vitrina="{{ (int) $item['stock_vitrina'] }}"
+                                data-sort-bodega="{{ (int) $item['stock_bodega'] }}"
+                                data-sort-vencimiento="{{ $item['dias_vencimiento'] !== null ? (int) $item['dias_vencimiento'] : 99999 }}">
+                                <td class="font-mono small fw-bold text-secondary text-nowrap">
                                     <i class="bi bi-upc me-1 text-dark"></i>{{ $item['codigo_barra'] }}
                                 </td>
                                 <td>
@@ -415,7 +440,7 @@
 
     // Datos iniciales inyectados desde el servidor
     let catalogoActual = @json($estadoCatalogo);
-    const ventasIniciales = @json($ultimasVentas).slice().reverse();
+    const ventasIniciales = @json($ultimasVentas).slice().sort((a, b) => a.id - b.id);
     const semaforoInicial = @json($semaforo);
 
     // 1. Gráfico de Ventas en Tiempo Real (Barras + Línea)
@@ -447,6 +472,7 @@
             ]
         },
         options: {
+            animation: { duration: 350 },
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
@@ -477,6 +503,7 @@
             }]
         },
         options: {
+            animation: { duration: 350 },
             responsive: true,
             maintainAspectRatio: false,
             cutout: '66%',
@@ -572,7 +599,7 @@
             chartSemaforo.update('none');
 
             // Actualizar gráfico de ventas y tabla en tiempo real
-            const ventasRev = data.ultimasVentas.slice().reverse();
+            const ventasRev = data.ultimasVentas.slice().sort((a, b) => a.id - b.id);
             chartVentas.data.labels = ventasRev.map(v => v.folio);
             chartVentas.data.datasets[0].data = ventasRev.map(v => v.total);
             chartVentas.data.datasets[1].data = ventasRev.map(v => v.total);
@@ -614,6 +641,40 @@
                 }).join('');
             }
         } catch (err) {}
+    }
+
+    // Filtro Ascendente / Descendente para el Monitor de Disponibilidad FEFO
+    const selectOrdenFefo = document.getElementById('selectOrdenFefo');
+    const btnToggleDirFefo = document.getElementById('btnToggleDireccionFefo');
+
+    function ordenarTablaFefo() {
+        const tbody = document.getElementById('tbodyEstadoCatalogo');
+        if (!tbody || !selectOrdenFefo || !btnToggleDirFefo) return;
+        const campo = selectOrdenFefo.value;
+        const dir = btnToggleDirFefo.dataset.dir === 'desc' ? -1 : 1;
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort((a, b) => {
+            const va = a.dataset['sort' + campo.charAt(0).toUpperCase() + campo.slice(1)] ?? '';
+            const vb = b.dataset['sort' + campo.charAt(0).toUpperCase() + campo.slice(1)] ?? '';
+            if (campo === 'nombre') {
+                return va.localeCompare(vb, 'es') * dir;
+            }
+            return ((parseFloat(va) || 0) - (parseFloat(vb) || 0)) * dir;
+        });
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    if (selectOrdenFefo && btnToggleDirFefo) {
+        selectOrdenFefo.addEventListener('change', ordenarTablaFefo);
+        btnToggleDirFefo.addEventListener('click', function () {
+            const nextDir = this.dataset.dir === 'asc' ? 'desc' : 'asc';
+            this.dataset.dir = nextDir;
+            this.innerHTML = nextDir === 'asc'
+                ? '<i class="bi bi-sort-up me-1"></i>Asc'
+                : '<i class="bi bi-sort-down me-1"></i>Desc';
+            ordenarTablaFefo();
+        });
+        ordenarTablaFefo();
     }
 
     document.getElementById('btnRefreshNow').addEventListener('click', sincronizarDashboard);

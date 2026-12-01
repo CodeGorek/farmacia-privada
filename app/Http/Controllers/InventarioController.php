@@ -7,6 +7,7 @@ use App\Models\Medicamento;
 use App\Models\Lote;
 use App\Models\LibroControlado;
 use App\Models\AuditoriaSistema;
+use App\Models\CategoriaProducto;
 use Illuminate\Support\Facades\DB;
 
 class InventarioController extends Controller
@@ -72,7 +73,8 @@ class InventarioController extends Controller
         $lotes = $lotesQuery->get();
         $controlados = LibroControlado::with(['medicamento', 'lote', 'venta'])->latest()->take(20)->get();
         $laboratorios = self::LABORATORIOS_CHILE;
-        $categoriasNoMed = self::CATEGORIAS_NO_MEDICAMENTOS;
+        $categoriasDb = CategoriaProducto::where('activo', true)->orderBy('nombre')->pluck('nombre')->toArray();
+        $categoriasNoMed = count($categoriasDb) > 0 ? $categoriasDb : self::CATEGORIAS_NO_MEDICAMENTOS;
 
         return view('inventario.index', compact(
             'medicamentos',
@@ -189,6 +191,38 @@ class InventarioController extends Controller
         );
 
         return redirect()->route('inventario.index')->with('success', "Producto no farmacéutico \"{$prod->nombre_comercial}\" registrado exitosamente.");
+    }
+
+    /**
+     * Crear una nueva categoría para productos no farmacéuticos
+     */
+    public function storeCategoriaProducto(Request $request)
+    {
+        if (auth()->check() && auth()->user()->rol === 'vendedor') {
+            return redirect()->route('inventario.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: Solo el Administrador o Químico Farmacéutico pueden crear nuevas categorías.'
+            );
+        }
+
+        $validated = $request->validate([
+            'nombre_categoria' => 'required|string|max:80|unique:categorias_productos,nombre',
+        ], [
+            'nombre_categoria.unique' => 'Esa categoría ya existe en el catálogo.',
+        ]);
+
+        $cat = CategoriaProducto::create([
+            'nombre' => trim($validated['nombre_categoria']),
+            'activo' => true,
+        ]);
+
+        AuditoriaSistema::registrar(
+            'CREAR_CATEGORIA',
+            'Inventario No Farmacéutico',
+            "Creó la nueva categoría de productos no médicos: {$cat->nombre}."
+        );
+
+        return redirect()->route('inventario.index')->with('success', "Categoría \"{$cat->nombre}\" creada exitosamente y disponible para nuevos productos.");
     }
 
     public function storeLote(Request $request)

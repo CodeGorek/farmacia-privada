@@ -228,10 +228,11 @@ class SecurityAndErpTest extends TestCase
         $ventaId = $resVenta->json('venta_id');
         $this->assertEquals(6, $lote->fresh()->stock_vitrina);
 
-        $resNc = $this->actingAs($admin)->post("/operaciones/venta/{$ventaId}/anular-nc61");
+        $venta = Venta::findOrFail($ventaId);
+        $resNc = $this->actingAs($admin)->post(route('operaciones.venta.anular', $venta));
         $resNc->assertRedirect();
 
-        $venta = Venta::findOrFail($ventaId);
+        $venta = $venta->fresh();
         $this->assertTrue($venta->anulada);
         $this->assertEquals('NOTA_CREDITO_61', $venta->tipo_dte);
         $this->assertEquals(10, $lote->fresh()->stock_vitrina);
@@ -264,10 +265,11 @@ class SecurityAndErpTest extends TestCase
             'codigo_barra' => '780999888777',
             'nombre_comercial' => 'Intento',
             'principio_activo' => 'Test',
+            'laboratorio' => 'Laboratorio Chile',
             'precio_unitario' => 1000,
             'stock_minimo' => 5,
         ])->assertSessionHas('rbac_warning');
-        $this->actingAs($vendedor)->post("/operaciones/lote/{$lote->id}/recall-isp")
+        $this->actingAs($vendedor)->post(route('operaciones.lote.recall', $lote))
             ->assertSessionHas('rbac_warning');
         $this->assertFalse((bool) $lote->fresh()->bloqueado_recall_isp);
 
@@ -382,7 +384,7 @@ class SecurityAndErpTest extends TestCase
         ])->assertStatus(200);
 
         // Esperado en gaveta: 50000 + 6000 = 56000. Declarado: 56000 -> diferencia 0
-        $this->actingAs($vendedor)->post("/operaciones/caja/{$caja->id}/cerrar-z", [
+        $this->actingAs($vendedor)->post(route('operaciones.caja.cerrar', $caja), [
             'efectivo_fisico_declarado' => 56000,
             'observaciones' => 'Arqueo conforme',
         ])->assertRedirect();
@@ -391,5 +393,25 @@ class SecurityAndErpTest extends TestCase
         $this->assertEquals('CERRADA', $cajaFresh->estado);
         $this->assertEquals(6000, (int) $cajaFresh->ventas_efectivo_sistema);
         $this->assertEquals(0, (int) $cajaFresh->diferencia_arqueo);
+    }
+
+    public function test_anti_idor_url_hash_y_cabeceras_owasp(): void
+    {
+        $admin = $this->crearUsuario('superadmin', 'super.sec@farmacia.cl', '9.000.001-9');
+        $med = Medicamento::create([
+            'codigo_barra' => '780777888999',
+            'nombre_comercial' => 'Losartán IDOR Test',
+            'principio_activo' => 'Losartán',
+            'precio_unitario' => 4500,
+        ]);
+
+        // Acceso con ID numérico plano debe ser rechazado con 404 Anti-IDOR
+        $this->actingAs($admin)->get("/inventario/etiqueta-50x30/{$med->id}")->assertStatus(404);
+
+        // Acceso con token firmado HMAC debe responder 200 y cabeceras OWASP
+        $resOk = $this->actingAs($admin)->get(route('inventario.etiqueta', $med));
+        $resOk->assertStatus(200);
+        $resOk->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $resOk->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 }

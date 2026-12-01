@@ -313,6 +313,15 @@ class PosController extends Controller
 
     public function dashboardRealtime()
     {
+        if (auth()->check() && auth()->user()->rol === 'vendedor') {
+            AuditoriaSistema::registrar(
+                'ACCESO_DENEGADO_RBAC',
+                'Dashboard BI',
+                'Intento no autorizado de rol Vendedor para consultar telemetría financiera /dashboard/realtime.'
+            );
+            return response()->json(['status' => 'forbidden', 'message' => 'Acceso restringido.'], 403);
+        }
+
         $data = $this->buildDashboardPayload();
 
         return response()->json([
@@ -637,6 +646,7 @@ class PosController extends Controller
                     'tipo_dte' => $request->input('tipo_dte', 'BOLETA_ELECTRONICA_39'),
                     'folio_dte_sii' => $folioDte,
                     'user_id' => auth()->id(),
+                    'numero_caja' => auth()->user() ? auth()->user()->cajaAsignada() : 1,
                     'convenio_id' => $convenioId,
                     'rut_cliente' => $request->input('rut_cliente'),
                     'subtotal' => $subtotalGlobal,
@@ -716,7 +726,7 @@ class PosController extends Controller
                     'status' => 'success',
                     'venta_id' => $venta->id,
                     'folio_dte_sii' => $venta->folio_dte_sii,
-                    'boleta_url' => route('operaciones.boleta', $venta->id),
+                    'boleta_url' => route('operaciones.boleta', $venta),
                     'subtotal' => $subtotalGlobal,
                     'descuento' => $descuentoGlobal,
                     'total' => $total,

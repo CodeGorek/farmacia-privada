@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasHashedRouteKey;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CajaTurno extends Model
 {
-    use HasFactory;
+    use HasFactory, HasHashedRouteKey;
 
     protected $table = 'aperturas_cierres_caja';
 
     protected $fillable = [
         'user_id',
+        'numero_caja',
         'estado',
         'fondo_fijo_inicial',
         'ventas_efectivo_sistema',

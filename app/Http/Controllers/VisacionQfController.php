@@ -13,7 +13,12 @@ class VisacionQfController extends Controller
     private function verificarPermisoQf()
     {
         $user = auth()->user();
-        if ($user && $user->rol === 'vendedor') {
+        if ($user && in_array($user->rol, ['vendedor', 'bodeguero'], true)) {
+            AuditoriaSistema::registrar(
+                'ACCESO_DENEGADO_RBAC',
+                'Visación Q.F.',
+                "Intento no autorizado de {$user->name} ({$user->rol_nombre}) para acceder a Visación de Recetas ISP."
+            );
             return redirect()->route('pos.index')->with(
                 'rbac_warning',
                 "Acceso Restringido (Rol actual: {$user->rol_nombre}): Como Vendedor puedes enviar solicitudes desde tu Caja POS, pero únicamente el Químico Farmacéutico (Director Técnico) está facultado para visar y aprobar recetas médicas."
@@ -92,6 +97,10 @@ class VisacionQfController extends Controller
      */
     public function pendientesJson()
     {
+        if (auth()->check() && in_array(auth()->user()->rol, ['vendedor', 'bodeguero'], true)) {
+            return response()->json(['status' => 'forbidden'], 403);
+        }
+
         $pendientes = SolicitudVisacion::with('vendedor')
             ->where('estado', 'PENDIENTE')
             ->orderBy('created_at', 'asc')
@@ -166,6 +175,7 @@ class VisacionQfController extends Controller
         return response()->json([
             'status' => 'ok',
             'solicitud_id' => $solicitud->id,
+            'estado_url' => route('pos.estado-visacion', $solicitud),
             'folio' => 'VIS-' . str_pad($solicitud->id, 4, '0', STR_PAD_LEFT),
             'estado' => $solicitud->estado,
             'mensaje' => 'Solicitud enviada a la bandeja del Químico Farmacéutico. Esperando visación...',

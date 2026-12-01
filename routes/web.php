@@ -8,6 +8,9 @@ use App\Http\Controllers\VisacionQfController;
 use App\Http\Controllers\AdminPersonalController;
 use App\Http\Controllers\OperacionesSanitariasController;
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\SeguridadController;
+use App\Http\Controllers\ReporteDashboardController;
+use App\Models\AuditoriaSistema;
 
 // Portal de Login Público (Sin menús ni vistas internas)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -16,9 +19,14 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Todas las rutas internas requieren sesión iniciada (middleware auth)
 Route::middleware('auth')->group(function () {
-    // Dashboard BI (Redirige automáticamente a cada rol a su vista principal si corresponde)
+    // Autoservicio: Cambio seguro de contraseña propia
+    Route::post('/mi-perfil/cambiar-password', [AuthController::class, 'cambiarMiPassword'])->name('perfil.cambiar-password');
+
+    // Dashboard BI + Reportes Excel / PDF
     Route::get('/', [PosController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/realtime', [PosController::class, 'dashboardRealtime'])->name('dashboard.realtime');
+    Route::get('/dashboard/exportar-excel', [ReporteDashboardController::class, 'exportarExcel'])->name('dashboard.exportar-excel');
+    Route::get('/dashboard/exportar-pdf', [ReporteDashboardController::class, 'exportarPdf'])->name('dashboard.exportar-pdf');
 
     // Módulo Punto de Venta (POS) — Exclusivo Vendedor (y supervisable por Admin)
     Route::prefix('pos')->name('pos.')->group(function () {
@@ -46,16 +54,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/{solicitud}/rechazar', [VisacionQfController::class, 'rechazar'])->name('rechazar');
     });
 
-    // Módulo de Operaciones Sanitarias, Caja Z, Boleta SII, Cadena de Frío y Recall ISP
+    // Módulo de Operaciones Sanitarias, Caja Z, Boleta SII, Cadena de Frío, Recall ISP e Importación CSV OC
     Route::prefix('operaciones')->name('operaciones.')->group(function () {
         Route::get('/', [OperacionesSanitariasController::class, 'index'])->name('index');
         Route::get('/boleta-sii/{venta}', [OperacionesSanitariasController::class, 'verBoletaSii'])->name('boleta');
         Route::post('/venta/{venta}/anular-nc61', [OperacionesSanitariasController::class, 'anularVentaConNotaCredito'])->name('venta.anular');
         Route::post('/caja/abrir', [OperacionesSanitariasController::class, 'abrirCaja'])->name('caja.abrir');
         Route::post('/caja/{caja}/cerrar-z', [OperacionesSanitariasController::class, 'cerrarCajaZ'])->name('caja.cerrar');
+        Route::get('/caja/{caja}/reporte-z', [OperacionesSanitariasController::class, 'verReporteZ'])->name('caja.reporte-z');
         Route::post('/temperatura', [OperacionesSanitariasController::class, 'storeTemperatura'])->name('temperatura.store');
         Route::post('/lote/{lote}/recall-isp', [OperacionesSanitariasController::class, 'toggleRecallCuarentena'])->name('lote.recall');
         Route::post('/ordenes-compra', [OperacionesSanitariasController::class, 'storeOrdenCompra'])->name('oc.store');
+        Route::get('/ordenes-compra/plantilla-csv', [OperacionesSanitariasController::class, 'descargarPlantillaOcCsv'])->name('oc.plantilla-csv');
+        Route::post('/ordenes-compra/importar-csv', [OperacionesSanitariasController::class, 'importarOcCsv'])->name('oc.importar-csv');
+        Route::post('/ordenes-compra/csv/{importacion}/revision-operador', [OperacionesSanitariasController::class, 'revisarOperadorOc'])->name('oc.rev-operador');
+        Route::post('/ordenes-compra/csv/{importacion}/revision-supervisor', [OperacionesSanitariasController::class, 'aprobarSupervisorOc'])->name('oc.rev-supervisor');
+        Route::post('/ordenes-compra/csv/{importacion}/rechazar', [OperacionesSanitariasController::class, 'rechazarOcCsv'])->name('oc.rechazar');
         Route::post('/farmacovigilancia', [OperacionesSanitariasController::class, 'storeFarmacovigilancia'])->name('ram.store');
     });
 
@@ -70,11 +84,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/ausencias', [AdminPersonalController::class, 'storeAusenciaReemplazo'])->name('ausencias.store');
     });
 
-    // Módulo de Inventario, Productos No Farmacéuticos, Lotes FEFO y Etiquetas 50x30
+    // Dashboard de Ciberseguridad (SOC) y Backups de Base de Datos — Exclusivo Admin / SuperAdmin
+    Route::prefix('admin/seguridad')->name('admin.seguridad.')->group(function () {
+        Route::get('/', [SeguridadController::class, 'index'])->name('index');
+        Route::post('/backup', [SeguridadController::class, 'crearBackup'])->name('backup');
+        Route::get('/backup/descargar/{archivo}', [SeguridadController::class, 'descargarBackup'])->name('backup.descargar');
+    });
+
+    // Módulo de Inventario, Productos No Farmacéuticos, Categorías, Lotes FEFO, Descuentos, 2x1 y Etiquetas 50x30
     Route::prefix('inventario')->name('inventario.')->group(function () {
         Route::get('/', [InventarioController::class, 'index'])->name('index');
         Route::post('/medicamentos', [InventarioController::class, 'storeMedicamento'])->name('medicamentos.store');
         Route::post('/productos-no-medicamentos', [InventarioController::class, 'storeProductoNoMedicamento'])->name('productos.store');
+        Route::post('/categorias-productos', [InventarioController::class, 'storeCategoriaProducto'])->name('categorias.store');
         Route::post('/lotes', [InventarioController::class, 'storeLote'])->name('lotes.store');
         Route::post('/lotes/{lote}/traspasar', [InventarioController::class, 'traspasarBodegaAVitrina'])->name('lotes.traspasar');
         Route::post('/lotes/{lote}/descuento', [InventarioController::class, 'aplicarDescuentoLote'])->name('lotes.descuento');
@@ -82,4 +104,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/lotes/descuento-fefo-auto', [InventarioController::class, 'aplicarDescuentoFefoAuto'])->name('lotes.descuento-fefo-auto');
         Route::get('/etiqueta-50x30/{medicamento}', [InventarioController::class, 'etiqueta50x30'])->name('etiqueta');
     });
+});
+
+// Fallback 404 personalizado con registro en auditoría de rutas inexistentes / escaneos
+Route::fallback(function () {
+    AuditoriaSistema::registrar(
+        'URL_ALTERADA_404',
+        'Seguridad / Rutas',
+        'Acceso a ruta inexistente (404): ' . request()->fullUrl()
+    );
+    return response()->view('errors.404', [], 404);
 });

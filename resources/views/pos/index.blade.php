@@ -2,26 +2,29 @@
 
 @section('content')
 <div class="container-fluid px-0">
-    <!-- Encabezado del Módulo POS con Identidad Visual del Rol Vendedor -->
-    <div class="mb-4 rounded-4 text-white d-flex flex-wrap justify-content-between align-items-center gap-3 p-3"
-         style="background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 60%, #1D4ED8 100%); box-shadow: 0 10px 26px -6px rgba(30, 58, 138, 0.35);">
+    <!-- Encabezado Compacto del Módulo POS con Caja Asignada y Atajos -->
+    <div class="mb-3 rounded-4 text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2.5 px-3"
+         style="background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 60%, #1D4ED8 100%); box-shadow: 0 8px 22px -6px rgba(30, 58, 138, 0.35);">
         <div class="d-flex align-items-center gap-3">
-            <svg width="50" height="50" class="flex-shrink-0"><use href="#icon-role-vendedor"></use></svg>
+            <svg width="42" height="42" class="flex-shrink-0"><use href="#icon-role-vendedor"></use></svg>
             <div>
-                <div class="d-flex align-items-center gap-2 mb-1">
-                    <span class="badge bg-info text-dark fw-bold rounded-pill px-2.5 py-1" style="font-size: 0.7rem;">
-                        TERMINAL DE CAJA PRESENCIAL • VENDEDOR DE FARMACIA
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-0.5">
+                    <span class="badge bg-info text-dark fw-bold rounded-pill px-2.5 py-1" style="font-size: 0.68rem;">
+                        CAJA #{{ auth()->user() ? auth()->user()->cajaAsignada() : 1 }} • TERMINAL POS
                     </span>
-                    <span class="badge bg-white bg-opacity-10 text-white rounded-pill font-mono" style="font-size: 0.7rem;">
-                        Cajero(a): {{ auth()->user()->name ?? 'Camila Andrea Muñoz' }}
+                    <span class="badge bg-white bg-opacity-10 text-white rounded-pill font-mono" style="font-size: 0.68rem;">
+                        {{ auth()->user()->name ?? 'Cajero(a)' }}
                     </span>
                 </div>
-                <h3 class="fw-extrabold mb-0">Punto de Venta (POS) — Escáner FEFO & Switch Convenios</h3>
+                <h4 class="fw-extrabold mb-0">Punto de Venta (POS) — Escáner FEFO & Switch Convenios</h4>
             </div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">
-                <span class="scanner-dot me-2"></span>Lector Código de Barras y Pinpad POS Conectados
+            <span class="badge bg-dark bg-opacity-50 border border-light border-opacity-25 text-white-50 rounded-pill px-2.5 py-1 d-none d-xl-inline-block font-mono" style="font-size: 0.68rem;">
+                F2 Lector • F4 RUT • F9 Efectivo
+            </span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 rounded-pill">
+                <span class="scanner-dot me-2"></span>Pinpad & Lector Conectados
             </span>
         </div>
     </div>
@@ -124,10 +127,10 @@
                             </thead>
                             <tbody id="tbodyCarritoPos">
                                 <tr>
-                                    <td colspan="5" class="text-center py-4 text-muted">
-                                        <i class="bi bi-upc-scan fs-2 d-block mb-1 text-secondary"></i>
-                                        <div class="fw-bold">La lista de venta está vacía</div>
-                                        <div class="small">Dispara el lector de códigos de barra arriba y verás aparecer aquí cada producto con su precio al instante.</div>
+                                    <td colspan="5" class="text-center py-3 text-muted">
+                                        <i class="bi bi-upc-scan fs-3 d-block mb-1 text-secondary"></i>
+                                        <div class="fw-bold small">La lista de venta está vacía</div>
+                                        <div style="font-size: 0.78rem;">Pistolea un código de barra arriba y aparecerá aquí con su precio al instante.</div>
                                     </td>
                                 </tr>
                             </tbody>
@@ -170,21 +173,25 @@
                         </div>
                     </div>
 
-                    <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
-                        <span class="text-muted small me-1">Probar RUT:</span>
-                        <button type="button" class="btn btn-xs btn-outline-success py-0 px-2 small font-mono btn-test-rut" data-rut="12.345.678-5">
-                            12.345.678-5 (Isapre SaludVida)
-                        </button>
-                        <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small font-mono btn-test-rut" data-rut="9.876.543-3">
-                            9.876.543-3 (Adulto Mayor / FONASA)
-                        </button>
-                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 small font-mono btn-test-rut" data-rut="15.222.333-4">
-                            15.222.333-4 (Rechazado por Mora)
-                        </button>
-                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small font-mono btn-test-rut" data-rut="18.999.111-2">
-                            18.999.111-2 (Sin Convenio)
-                        </button>
-                    </div>
+                    <details class="mt-1">
+                        <summary class="text-muted small" style="cursor: pointer; user-select: none;">
+                            <i class="bi bi-lightning-charge me-1"></i>RUTs frecuentes de prueba (Demo Convenios)
+                        </summary>
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1.5 pt-1">
+                            <button type="button" class="btn btn-xs btn-outline-success py-0 px-2 small font-mono btn-test-rut" data-rut="12.345.678-5">
+                                12.345.678-5 (Isapre SaludVida)
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small font-mono btn-test-rut" data-rut="9.876.543-3">
+                                9.876.543-3 (Adulto Mayor / FONASA)
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 small font-mono btn-test-rut" data-rut="15.222.333-4">
+                                15.222.333-4 (Rechazado por Mora)
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small font-mono btn-test-rut" data-rut="18.999.111-2">
+                                18.999.111-2 (Sin Convenio)
+                            </button>
+                        </div>
+                    </details>
 
                     <div id="switchResultadoBox" class="mt-2 d-none"></div>
                 </div>
@@ -1124,7 +1131,7 @@
                     if (visacionPollingTimer) clearInterval(visacionPollingTimer);
                     visacionPollingTimer = setInterval(async () => {
                         try {
-                            const rEst = await fetch(`/pos/solicitud-visacion/${data.solicitud_id}`, {
+                            const rEst = await fetch(data.estado_url || `/pos/solicitud-visacion/${data.solicitud_id}`, {
                                 headers: { 'Accept': 'application/json' }
                             });
                             const dEst = await rEst.json();
@@ -1311,6 +1318,21 @@
             }
         });
     }
+    // Atajos rápidos de teclado POS farmacéutico (F2: Lector, F4: RUT Convenio, F9: Pago Efectivo)
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'F2') {
+            e.preventDefault();
+            if (btnToggleLectorGlobal) btnToggleLectorGlobal.click();
+        } else if (e.key === 'F4') {
+            e.preventDefault();
+            if (inputRutSwitch) { inputRutSwitch.focus(); inputRutSwitch.select(); }
+        } else if (e.key === 'F9') {
+            e.preventDefault();
+            selectMetodo.value = 'efectivo';
+            togglePanelEfectivo();
+            inputEfectivoCliente.focus();
+        }
+    });
 })();
 </script>
 @endpush

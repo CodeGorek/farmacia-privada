@@ -6,6 +6,7 @@ use App\Models\Cliente;
 use App\Models\Convenio;
 use App\Models\AfiliadoConvenio;
 use App\Models\AuditoriaSistema;
+use App\Support\RutChileno;
 use Illuminate\Http\Request;
 
 class ClienteController extends Controller
@@ -43,6 +44,13 @@ class ClienteController extends Controller
             'convenio_id' => 'nullable|exists:convenios,id',
             'observaciones' => 'nullable|string|max:250',
         ]);
+
+        if (!RutChileno::esValido($validated['rut'])) {
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'El RUT ingresado no es válido (dígito verificador incorrecto).'], 422);
+            }
+            return back()->withErrors(['rut' => 'El RUT ingresado no es válido (verifica el dígito verificador).'])->withInput();
+        }
 
         $rutNorm = Cliente::normalizarRut($validated['rut']);
         if (Cliente::where('rut', $rutNorm)->exists()) {

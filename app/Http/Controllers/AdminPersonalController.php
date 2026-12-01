@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\TurnoPersonal;
 use App\Models\AusenciaReemplazo;
 use App\Models\AuditoriaSistema;
+use App\Support\RutChileno;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -128,7 +129,11 @@ class AdminPersonalController extends Controller
             : 'vendedor,qf,bodeguero';
 
         $validated = $request->validate([
-            'rut' => 'required|string|max:20|unique:users,rut',
+            'rut' => ['required', 'string', 'max:20', 'unique:users,rut', function ($attr, $val, $fail) {
+                if (!RutChileno::esValido($val)) {
+                    $fail('El RUT ingresado no es válido según algoritmo chileno Módulo 11.');
+                }
+            }],
             'name' => 'required|string|max:150',
             'email' => 'required|email|max:150|unique:users,email',
             'rol' => "required|in:{$rolesPermitidos}",
@@ -241,6 +246,7 @@ class AdminPersonalController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
             'tipo_turno' => 'required|string|max:40',
+            'numero_caja' => 'required|integer|in:1,2,3,4',
             'fecha_inicio' => 'required|date',
             'fecha_fin' => 'required|date|after_or_equal:fecha_inicio',
             'hora_entrada' => 'required|string|max:10',
@@ -256,11 +262,11 @@ class AdminPersonalController extends Controller
         AuditoriaSistema::registrar(
             'ASIGNAR_TURNO',
             'Turnos y Guardias',
-            "Asignó turno {$validated['tipo_turno']} ({$validated['fecha_inicio']} al {$validated['fecha_fin']}) a " . ($emp->name ?? 'Funcionario') . "."
+            "Asignó turno {$validated['tipo_turno']} en Caja #{$validated['numero_caja']} ({$validated['fecha_inicio']} al {$validated['fecha_fin']}) a " . ($emp->name ?? 'Funcionario') . "."
         );
 
         return redirect()->route('admin.personal.index', ['seccion' => 'turnos'])
-            ->with('success', 'Turno asignado correctamente en el calendario de la farmacia.');
+            ->with('success', "Turno asignado correctamente en Caja #{$validated['numero_caja']}.");
     }
 
     public function storeAusenciaReemplazo(Request $request)

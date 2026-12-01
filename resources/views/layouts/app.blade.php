@@ -40,17 +40,92 @@
         }
 
         .sidebar {
-            width: 265px;
-            min-width: 265px;
+            width: 260px;
+            min-width: 260px;
+            max-height: 100vh;
+            overflow-y: auto;
             box-shadow: 6px 0 28px rgba(15, 23, 42, 0.22);
-            z-index: 1030;
+            z-index: 1050;
             border-right: 1px solid rgba(255, 255, 255, 0.08);
+            transition: left 0.22s ease;
+        }
+
+        /* Eliminar glifo nativo ::picker-icon (▼) en selectores modernos de Chromium */
+        select.form-select,
+        select.form-select-sm,
+        select.form-select-lg {
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            appearance: none !important;
+        }
+        select::picker-icon {
+            display: none !important;
+            content: none !important;
+        }
+
+        .app-shell {
+            display: flex;
+            min-height: 100vh;
+            width: 100%;
+            max-width: 100vw;
+            overflow-x: clip;
+        }
+
+        .app-main-col {
+            flex: 1 1 auto;
+            min-width: 0;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .table-responsive {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(2px);
+            z-index: 1045;
+        }
+
+        @media (min-width: 992px) {
+            .sidebar {
+                position: sticky;
+                top: 0;
+                height: 100vh;
+            }
         }
 
         @media (max-width: 991.98px) {
             .sidebar {
-                width: 215px;
-                min-width: 215px;
+                position: fixed !important;
+                top: 0 !important;
+                bottom: 0 !important;
+                left: -280px !important;
+                height: 100dvh !important;
+                width: 265px !important;
+                min-width: 265px !important;
+                transform: none !important;
+                overflow-y: auto !important;
+            }
+            .sidebar.sidebar-open {
+                left: 0 !important;
+            }
+            .sidebar-backdrop.show {
+                display: block;
+            }
+            .topbar {
+                padding: 8px 12px !important;
+            }
+            main.p-4 {
+                padding: 1rem !important;
             }
         }
 
@@ -198,14 +273,14 @@
         }
 
         .topbar {
-            background: rgba(255, 255, 255, 0.92);
+            background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(12px);
             border-bottom: 1px solid #E2E8F0;
-            padding: 10px 24px;
+            padding: 8px 20px;
         }
 
         .table > :not(caption) > * > * {
-            padding: 0.8rem 0.95rem;
+            padding: 0.62rem 0.72rem;
         }
 
         .input-cant-fila::-webkit-outer-spin-button,
@@ -243,9 +318,10 @@
         };
     @endphp
 
-    <div class="d-flex min-vh-100">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <div class="app-shell">
         <!-- Sidebar de Navegación Exclusivo del Rol Autenticado -->
-        <nav class="bg-azul-sanitario text-white p-3 vh-100 sticky-top d-flex flex-column justify-content-between sidebar">
+        <nav id="appSidebar" class="bg-azul-sanitario text-white p-3 d-flex flex-column justify-content-between sidebar">
             <div>
                 <!-- Marca Oficial con Escudo Vectorial 3D -->
                 <div class="brand-box d-flex align-items-center gap-3 mb-3">
@@ -268,8 +344,10 @@
                                 <use href="{{ $svgRolId }}"></use>
                             </svg>
                             <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
-                                <div class="fw-bold small text-white text-truncate">{{ $usuarioActual->name }}</div>
-                                <span class="badge {{ $colorBadgeRol }}" style="font-size: 0.65rem;">{{ strtoupper($usuarioActual->rol_nombre) }}</span>
+                                <div class="fw-bold small text-white text-truncate" title="{{ $usuarioActual->name }}">{{ $usuarioActual->name }}</div>
+                                <span class="badge {{ $colorBadgeRol }} text-wrap text-start mt-1" style="font-size: 0.62rem; line-height: 1.2;">
+                                    {{ mb_strtoupper($usuarioActual->rol_nombre, 'UTF-8') }}
+                                </span>
                             </div>
                         </div>
                         <div class="d-flex justify-content-between align-items-center pt-1 mt-1 border-top border-secondary border-opacity-25" style="font-size: 0.7rem;">
@@ -371,6 +449,12 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a href="{{ route('admin.seguridad.index') }}" class="nav-link {{ request()->routeIs('admin.seguridad.*') ? 'active' : '' }}">
+                                <i class="bi bi-radar fs-5 text-danger"></i>
+                                <span>Seguridad SOC & Backups</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a href="{{ route('admin.personal.index', ['seccion' => 'auditoria']) }}" class="nav-link {{ request()->routeIs('admin.personal.*') && request()->query('seccion') === 'auditoria' ? 'active' : '' }}">
                                 <i class="bi bi-shield-lock-fill fs-5 text-warning"></i>
                                 <span>Auditoría del Sistema</span>
@@ -426,31 +510,42 @@
         </nav>
 
         <!-- Área Principal -->
-        <div class="flex-grow-1 d-flex flex-column min-w-0">
+        <div class="app-main-col">
             <!-- Barra Superior Limpia con Datos de la Sesión Actual y Botón Cerrar Sesión -->
             <header class="topbar d-flex flex-wrap justify-content-between align-items-center sticky-top gap-2">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2.5 py-1.5 rounded-pill small">
-                        <i class="bi bi-snow2 me-1 text-primary"></i>Cadena Frío: <strong>4.2°C</strong> (2°–8°C)
+                <div class="d-flex flex-wrap align-items-center gap-1.5 gap-2">
+                    <button type="button" id="btnToggleSidebar" class="btn btn-sm btn-outline-dark d-lg-none rounded-3 px-2 py-1" aria-label="Abrir menú">
+                        <i class="bi bi-list fs-5"></i>
+                    </button>
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1.5 rounded-pill small">
+                        <i class="bi bi-snow2 me-1 text-primary"></i>Frío: <strong>4.2°C</strong> <span class="d-none d-xl-inline">(2°–8°C)</span>
                     </span>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small d-none d-md-inline-block">
-                        <i class="bi bi-thermometer-half me-1"></i>Sala: <strong>21.4°C</strong> • HR 48%
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1.5 rounded-pill small d-none d-md-inline-block">
+                        <i class="bi bi-thermometer-half me-1"></i>Sala: <strong>21.4°C</strong> • 48% HR
                     </span>
+                    @if($usuarioActual)
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1.5 rounded-pill small d-none d-sm-inline-block">
+                            <i class="bi bi-pc-display-horizontal me-1"></i>Caja #{{ $usuarioActual->cajaAsignada() }}
+                        </span>
+                    @endif
                 </div>
 
                 @if($usuarioActual)
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <svg width="26" height="26"><use href="{{ $svgRolId }}"></use></svg>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="d-none d-sm-flex align-items-center gap-2">
+                            <svg width="24" height="24"><use href="{{ $svgRolId }}"></use></svg>
                             <div class="text-end leading-tight">
-                                <div class="fw-bold small text-dark">{{ $usuarioActual->name }}</div>
-                                <div class="text-muted" style="font-size: 0.7rem;">{{ $usuarioActual->rol_nombre }} • {{ $usuarioActual->horario_habitual }}</div>
+                                <div class="fw-bold small text-dark text-truncate" style="max-width: 200px;">{{ $usuarioActual->name }}</div>
+                                <div class="text-muted d-none d-xl-block" style="font-size: 0.68rem;">{{ $usuarioActual->rol_nombre }}</div>
                             </div>
                         </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCambiarMiPassword" title="Cambiar mi contraseña">
+                            <i class="bi bi-key-fill text-warning"></i><span class="d-none d-md-inline ms-1">Mi Clave</span>
+                        </button>
                         <form action="{{ route('logout') }}" method="POST" class="m-0">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold">
-                                <i class="bi bi-box-arrow-right me-1"></i>Cerrar Sesión
+                                <i class="bi bi-box-arrow-right me-1"></i>Salir
                             </button>
                         </form>
                     </div>
@@ -472,6 +567,44 @@
             </main>
         </div>
     </div>
+
+    @if($usuarioActual)
+    <!-- Modal Autoservicio: Cambiar Mi Contraseña (OWASP) -->
+    <div class="modal fade" id="modalCambiarMiPassword" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header bg-dark text-white rounded-top-4">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-shield-lock-fill text-success me-2"></i>Actualizar Mi Contraseña Personal</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form action="{{ route('perfil.cambiar-password') }}" method="POST">
+                    @csrf
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold" for="miPwdActual">Contraseña Actual *</label>
+                            <input type="password" name="password_actual" id="miPwdActual" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold" for="miPwdNueva">Nueva Contraseña Segura *</label>
+                            <input type="password" name="nueva_password" id="miPwdNueva" class="form-control form-control-sm font-mono" minlength="10" placeholder="Mín. 10 caracteres, Mayús, minús, núm, símbolo" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold" for="miPwdConfirm">Confirmar Nueva Contraseña *</label>
+                            <input type="password" name="nueva_password_confirmation" id="miPwdConfirm" class="form-control form-control-sm font-mono" minlength="10" required>
+                        </div>
+                        <div class="form-text small">Política OWASP: mínimo 10 caracteres, incluyendo mayúsculas, minúsculas, números y símbolos.</div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0 px-4 pb-4">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-verde-medico btn-sm fw-bold px-4">
+                            <i class="bi bi-check2-circle me-1"></i>Actualizar Contraseña
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    @endif
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
@@ -497,6 +630,22 @@
                 }
             } catch (e) {}
         };
+        (function() {
+            const btn = document.getElementById('btnToggleSidebar');
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (btn && sidebar && backdrop) {
+                const close = () => {
+                    sidebar.classList.remove('sidebar-open');
+                    backdrop.classList.remove('show');
+                };
+                btn.addEventListener('click', () => {
+                    sidebar.classList.toggle('sidebar-open');
+                    backdrop.classList.toggle('show');
+                });
+                backdrop.addEventListener('click', close);
+            }
+        })();
     </script>
     @stack('scripts')
 </body>

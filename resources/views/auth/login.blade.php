@@ -81,28 +81,33 @@
             <form action="{{ route('login.post') }}" method="POST">
                 @csrf
                 <div class="mb-3">
-                    <label class="form-label fw-bold small text-secondary">Correo Institucional o RUT</label>
+                    <label for="loginEmail" class="form-label fw-bold small text-secondary">Correo Electrónico Institucional</label>
                     <div class="input-group input-group-lg">
-                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-person-vcard text-primary"></i></span>
-                        <input type="text"
+                        <span class="input-group-text bg-light"><i class="bi bi-envelope-fill text-primary"></i></span>
+                        <input type="email"
+                               id="loginEmail"
                                name="identificador"
-                               class="form-control bg-light border-start-0 fs-6 fw-semibold"
+                               class="form-control bg-light fs-6 fw-semibold"
                                value="{{ old('identificador') }}"
-                               placeholder="usuario@farmacia.cl o RUT"
+                               placeholder="usuario@farmacia.cl"
                                autofocus
                                required>
                     </div>
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label fw-bold small text-secondary">Contraseña</label>
+                    <label for="loginPassword" class="form-label fw-bold small text-secondary">Contraseña</label>
                     <div class="input-group input-group-lg">
-                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-lock-fill text-primary"></i></span>
+                        <span class="input-group-text bg-light"><i class="bi bi-lock-fill text-primary"></i></span>
                         <input type="password"
+                               id="loginPassword"
                                name="password"
-                               class="form-control bg-light border-start-0 fs-6 font-mono"
-                               placeholder="••••••••"
+                               class="form-control bg-light fs-6 font-mono"
+                               placeholder="••••••••••"
                                required>
+                        <button type="button" class="btn btn-light border" id="btnToggleVerPwd" title="Mostrar / ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
+                            <i class="bi bi-eye" id="iconVerPwd"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -120,5 +125,19 @@
             </form>
         </div>
     </div>
+    <script>
+        (function () {
+            const btn = document.getElementById('btnToggleVerPwd');
+            const inp = document.getElementById('loginPassword');
+            const ico = document.getElementById('iconVerPwd');
+            if (btn && inp && ico) {
+                btn.addEventListener('click', function () {
+                    const show = inp.type === 'password';
+                    inp.type = show ? 'text' : 'password';
+                    ico.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+                });
+            }
+        })();
+    </script>
 </body>
 </html>

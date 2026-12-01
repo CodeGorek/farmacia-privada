@@ -8,7 +8,7 @@
             <h2 class="fw-extrabold mb-1"><i class="bi bi-boxes text-primary me-2"></i>Gestión de Inventario, Bodega FEFO y Productos</h2>
             <p class="text-muted mb-0">Alta de medicamentos, sección aparte de productos no farmacéuticos, búsqueda en bodega, etiquetas 50×30 mm y traspaso Bodega → Vitrina.</p>
         </div>
-        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill text-wrap text-start">
             <i class="bi bi-upc-scan me-1"></i>Campos protegidos contra envío prematuro por Enter del lector
         </span>
     </div>
@@ -205,6 +205,21 @@
             </div>
         </div>
         <div class="card-body p-4">
+            <!-- Crear Nueva Categoría para Productos No Farmacéuticos -->
+            <form action="{{ route('inventario.categorias.store') }}" method="POST" class="p-3 mb-4 rounded-3 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
+                @csrf
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-tags-fill text-info fs-5"></i>
+                    <span class="small fw-bold text-dark">¿Necesitas una categoría nueva?</span>
+                </div>
+                <div class="d-flex flex-grow-1 flex-sm-grow-0 gap-2" style="min-width: 260px;">
+                    <input type="text" name="nombre_categoria" class="form-control form-control-sm" placeholder="Ej. Cuidado Bucal, Mascotas, Nutrición..." required>
+                    <button type="submit" class="btn btn-sm btn-dark fw-bold text-nowrap">
+                        <i class="bi bi-plus-lg me-1"></i>Crear Categoría
+                    </button>
+                </div>
+            </form>
+
             <form action="{{ route('inventario.productos.store') }}" method="POST" class="mb-4" id="formNuevoProductoNoMed">
                 @csrf
                 <div class="row g-3 align-items-end">
@@ -300,7 +315,7 @@
 
     <!-- Matriz de Lotes Activos con BARRA DE BÚSQUEDA BODEGA y DESCUENTOS FEFO / DIARIOS -->
     <div class="card-pro mb-4">
-        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <i class="bi bi-layers-fill text-primary me-2"></i>
                 <span>Matriz General de Bodega y Lotes (Ordenados por Fecha de Vencimiento FEFO)</span>
@@ -311,19 +326,19 @@
                         @csrf
                         <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3"
                                 title="Aplica 30% a lotes ≤30 días y 15% a lotes entre 31 y 60 días">
-                            <i class="bi bi-lightning-charge-fill me-1"></i>Liquidación FEFO Auto (≤30d: 30% / ≤60d: 15%)
+                            <i class="bi bi-lightning-charge-fill me-1"></i>Liquidación FEFO Auto
                         </button>
                     </form>
                 @endif
                 <form action="{{ route('inventario.index') }}" method="GET" class="d-flex align-items-center gap-2" id="formBuscarBodega">
-                    <div class="input-group input-group-sm" style="min-width: 280px;">
+                    <div class="input-group input-group-sm" style="max-width: 290px;">
                         <span class="input-group-text bg-primary text-white border-primary"><i class="bi bi-search"></i></span>
                         <input type="text"
                                name="q"
                                id="inputBuscarBodega"
                                value="{{ $q }}"
                                class="form-control border-primary"
-                               placeholder="Buscar en bodega (nombre, código, lote, lab...)"
+                               placeholder="Buscar nombre, código, lote..."
                                autocomplete="off">
                         @if($q !== '')
                             <a href="{{ route('inventario.index') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="bi bi-x-lg"></i></a>
@@ -331,8 +346,17 @@
                         <button type="submit" class="btn btn-primary fw-bold">Buscar</button>
                     </div>
                 </form>
-                <span class="badge bg-dark rounded-pill" id="badgeContadorLotes">{{ $lotes->count() }} lotes</span>
+                <span class="badge bg-dark rounded-pill" id="badgeContadorLotes">{{ $lotes->count() }} {{ $lotes->count() === 1 ? 'lote' : 'lotes' }}</span>
             </div>
+        </div>
+        <!-- Filtros rápidos clínicos y sanitarios -->
+        <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-1.5 gap-2">
+            <span class="small text-muted fw-bold me-1"><i class="bi bi-funnel me-1"></i>Filtro rápido:</span>
+            <button type="button" class="btn btn-sm btn-dark rounded-pill py-0 px-2.5 small fw-bold btn-filtro-bodega active" data-filter="todos">Todos</button>
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2.5 small fw-semibold btn-filtro-bodega" data-filter="fefo">FEFO ≤60 días</button>
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill py-0 px-2.5 small fw-semibold btn-filtro-bodega" data-filter="receta">Receta / Controlados</button>
+            <button type="button" class="btn btn-sm btn-outline-info text-dark rounded-pill py-0 px-2.5 small fw-semibold btn-filtro-bodega" data-filter="nomed">No Farmacéuticos</button>
+            <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2.5 small fw-semibold btn-filtro-bodega" data-filter="promo">Con Descuento / 2×1</button>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -366,7 +390,11 @@
                                     ($lote->medicamento->categoria_producto ?? '')
                                 );
                             @endphp
-                            <tr data-search="{{ $searchKey }}">
+                            <tr data-search="{{ $searchKey }}"
+                                data-fefo="{{ $dias <= 60 ? '1' : '0' }}"
+                                data-receta="{{ ($lote->medicamento && ($lote->medicamento->requiere_receta || $lote->medicamento->es_controlado)) ? '1' : '0' }}"
+                                data-nomed="{{ ($lote->medicamento && !$lote->medicamento->es_medicamento) ? '1' : '0' }}"
+                                data-promo="{{ ($dctoActual > 0 || $lote->promo_2x1) ? '1' : '0' }}">
                                 <td>
                                     <span class="badge bg-dark font-mono px-2 py-1">{{ $lote->numero_lote }}</span>
                                     <div class="font-mono text-muted mt-1" style="font-size: 0.72rem;"><i class="bi bi-upc me-1"></i>{{ $lote->medicamento->codigo_barra ?? 'N/A' }}</div>
@@ -416,13 +444,13 @@
                                     @if(auth()->check() && auth()->user()->isAdminOrSuper())
                                         <form action="{{ route('inventario.lotes.descuento', $lote) }}" method="POST" class="d-flex flex-wrap gap-1 align-items-center">
                                             @csrf
-                                            <div class="input-group input-group-sm" style="width: 92px;">
+                                            <div class="input-group input-group-sm" style="width: 78px;">
                                                 <input type="number" name="descuento_porcentaje" step="1" min="0" max="90"
                                                        value="{{ $dctoActual > 0 ? (int) $dctoActual : $dctoSugerido }}"
-                                                       class="form-control text-center fw-bold" title="Porcentaje de descuento (0 para quitar)">
+                                                       class="form-control text-center fw-bold px-1" title="Porcentaje de descuento (0 para quitar)">
                                                 <span class="input-group-text px-1">%</span>
                                             </div>
-                                            <select name="motivo_descuento" class="form-select form-select-sm" style="width: 135px;">
+                                            <select name="motivo_descuento" class="form-select form-select-sm" style="width: 118px;">
                                                 <option value="Liquidación FEFO" {{ ($lote->motivo_descuento ?? $motivoSugerido) === 'Liquidación FEFO' || str_contains((string) $lote->motivo_descuento, 'FEFO') ? 'selected' : '' }}>Liquidación FEFO</option>
                                                 <option value="Descuento Diario" {{ ($lote->motivo_descuento ?? $motivoSugerido) === 'Descuento Diario' ? 'selected' : '' }}>Descuento Diario</option>
                                                 <option value="Oferta Especial" {{ $lote->motivo_descuento === 'Oferta Especial' ? 'selected' : '' }}>Oferta Especial</option>
@@ -458,7 +486,7 @@
                                 </td>
                                 <td class="text-center">
                                     @if($lote->medicamento)
-                                        <a href="{{ route('inventario.etiqueta', ['medicamento' => $lote->medicamento->id, 'lote_id' => $lote->id]) }}"
+                                        <a href="{{ route('inventario.etiqueta', ['medicamento' => $lote->medicamento, 'lote_id' => $lote->id]) }}"
                                            target="_blank"
                                            class="btn btn-outline-dark btn-sm rounded-pill text-nowrap"
                                            title="Imprimir etiqueta térmica 50x30 mm">
@@ -643,25 +671,46 @@
         });
     }
 
-    // 4. Filtro instantáneo en vivo en Barra de Búsqueda de Bodega
+    // 4. Filtro instantáneo en vivo en Barra de Búsqueda de Bodega + Píldoras de Filtro Rápido
     const inputBuscar = document.getElementById('inputBuscarBodega');
     const tabla = document.getElementById('tablaLotesBodega');
     const badgeCount = document.getElementById('badgeContadorLotes');
-    if (inputBuscar && tabla) {
-        inputBuscar.addEventListener('input', function () {
-            const term = this.value.trim().toLowerCase();
-            const rows = tabla.querySelectorAll('tbody tr[data-search]');
-            let visibles = 0;
-            rows.forEach(row => {
-                const match = !term || row.dataset.search.includes(term);
-                row.style.display = match ? '' : 'none';
-                if (match) visibles++;
-            });
-            if (badgeCount) {
-                badgeCount.textContent = visibles + ' lotes';
-            }
+    let filtroRapidoActivo = 'todos';
+
+    function aplicarFiltrosBodega() {
+        if (!tabla) return;
+        const term = inputBuscar ? inputBuscar.value.trim().toLowerCase() : '';
+        const rows = tabla.querySelectorAll('tbody tr[data-search]');
+        let visibles = 0;
+        rows.forEach(row => {
+            const matchTexto = !term || row.dataset.search.includes(term);
+            let matchPill = true;
+            if (filtroRapidoActivo === 'fefo') matchPill = row.dataset.fefo === '1';
+            else if (filtroRapidoActivo === 'receta') matchPill = row.dataset.receta === '1';
+            else if (filtroRapidoActivo === 'nomed') matchPill = row.dataset.nomed === '1';
+            else if (filtroRapidoActivo === 'promo') matchPill = row.dataset.promo === '1';
+
+            const show = matchTexto && matchPill;
+            row.style.display = show ? '' : 'none';
+            if (show) visibles++;
         });
+        if (badgeCount) {
+            badgeCount.textContent = visibles + (visibles === 1 ? ' lote' : ' lotes');
+        }
     }
+
+    if (inputBuscar) {
+        inputBuscar.addEventListener('input', aplicarFiltrosBodega);
+    }
+
+    document.querySelectorAll('.btn-filtro-bodega').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('.btn-filtro-bodega').forEach(b => b.classList.remove('active', 'btn-dark', 'text-white'));
+            this.classList.add('active', 'btn-dark', 'text-white');
+            filtroRapidoActivo = this.dataset.filter || 'todos';
+            aplicarFiltrosBodega();
+        });
+    });
 })();
 </script>
 @endpush

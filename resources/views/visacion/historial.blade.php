@@ -9,12 +9,12 @@
             </h2>
             <p class="text-muted mb-0">Consulta y auditoría de recetas médicas visadas con firma digital sanitaria ISP / MINSAL.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fs-6">
-                <i class="bi bi-check-circle-fill me-1"></i>{{ $totalAprobadas }} Aprobadas
+                <i class="bi bi-check-circle-fill me-1"></i>{{ $totalAprobadas }} {{ $totalAprobadas === 1 ? 'Aprobada' : 'Aprobadas' }}
             </span>
             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill fs-6">
-                <i class="bi bi-x-circle-fill me-1"></i>{{ $totalRechazadas }} Rechazadas
+                <i class="bi bi-x-circle-fill me-1"></i>{{ $totalRechazadas }} {{ $totalRechazadas === 1 ? 'Rechazada' : 'Rechazadas' }}
             </span>
         </div>
     </div>
@@ -55,7 +55,7 @@
     <div class="card-pro">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span><i class="bi bi-journal-check text-success me-2"></i>Registro Histórico de Recetas Visadas</span>
-            <span class="badge bg-dark rounded-pill">{{ $recetas->count() }} registros encontrados</span>
+            <span class="badge bg-dark rounded-pill">{{ $recetas->count() }} {{ $recetas->count() === 1 ? 'registro encontrado' : 'registros encontrados' }}</span>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -99,7 +99,14 @@
                                 <td class="small">
                                     <div class="fw-semibold">{{ $rec->nombre_medico }}</div>
                                     <span class="badge bg-primary-subtle text-primary font-mono">{{ $rec->numero_receta }}</span>
-                                    <div class="text-muted" style="font-size: 0.72rem;">{{ str_replace('_', ' ', $rec->tipo_receta) }}</div>
+                                    @php
+                                        $tiposRecetaMap = [
+                                            'RECETA_CHEQUE' => 'Receta Cheque',
+                                            'RECETA_RETENIDA' => 'Receta Retenida',
+                                            'RECETA_SIMPLE' => 'Receta Médica Simple',
+                                        ];
+                                    @endphp
+                                    <div class="text-muted" style="font-size: 0.72rem;">{{ $tiposRecetaMap[$rec->tipo_receta] ?? ucwords(strtolower(str_replace('_', ' ', $rec->tipo_receta))) }}</div>
                                 </td>
                                 <td class="small">
                                     @foreach(($rec->items_json ?? []) as $it)

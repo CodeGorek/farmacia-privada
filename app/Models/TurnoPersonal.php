@@ -15,6 +15,7 @@ class TurnoPersonal extends Model
     protected $fillable = [
         'user_id',
         'tipo_turno',
+        'numero_caja',
         'fecha_inicio',
         'fecha_fin',
         'hora_entrada',
@@ -24,6 +25,7 @@ class TurnoPersonal extends Model
     ];
 
     protected $casts = [
+        'numero_caja' => 'integer',
         'fecha_inicio' => 'date',
         'fecha_fin' => 'date',
         'es_nocturno' => 'boolean',

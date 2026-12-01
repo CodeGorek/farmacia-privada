@@ -24,24 +24,11 @@
                 </div>
             </div>
 
-            <!-- Selector Desplegable de Módulo -->
-            <div class="d-flex align-items-center gap-2 bg-white bg-opacity-10 p-2 rounded-3 border border-white border-opacity-25">
-                <label for="selectModuloAdmin" class="small fw-bold text-white-50 mb-0 text-nowrap">Ir a módulo:</label>
-                <select id="selectModuloAdmin" class="form-select form-select-sm fw-bold bg-dark text-white border-secondary" style="min-width: 230px;"
-                        onchange="window.location.href = this.value;">
-                    <option value="{{ route('admin.personal.index', ['seccion' => 'cuentas']) }}" {{ $seccion === 'cuentas' ? 'selected' : '' }}>
-                        1. Cuentas de Personal y Nómina
-                    </option>
-                    <option value="{{ route('admin.personal.index', ['seccion' => 'turnos']) }}" {{ $seccion === 'turnos' ? 'selected' : '' }}>
-                        2. Turnos y Guardia Nocturna 24/7
-                    </option>
-                    <option value="{{ route('admin.personal.index', ['seccion' => 'licencias']) }}" {{ $seccion === 'licencias' ? 'selected' : '' }}>
-                        3. Licencias Médicas y Reemplazos
-                    </option>
-                    <option value="{{ route('admin.personal.index', ['seccion' => 'auditoria']) }}" {{ $seccion === 'auditoria' ? 'selected' : '' }}>
-                        4. Auditoría del Sistema (IP / SO)
-                    </option>
-                </select>
+            <!-- Acceso directo a Ciberseguridad SOC -->
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('admin.seguridad.index') }}" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 py-2 shadow-sm text-nowrap">
+                    <i class="bi bi-shield-shaded me-1"></i>SOC & Respaldo BD
+                </a>
             </div>
         </div>
 
@@ -139,8 +126,8 @@
                             <div class="mb-3">
                                 <label class="form-label small fw-bold mb-1">Contraseña Inicial Segura *</label>
                                 <div class="input-group input-group-sm">
-                                    <input type="text" name="password" id="inputNuevaCuentaPwd" class="form-control font-mono fw-bold" placeholder="Mín. 10 chars (Mayús, minús, núm, símbolo)" minlength="10" required>
-                                    <button type="button" class="btn btn-outline-secondary fw-bold btn-generar-pwd" data-target="inputNuevaCuentaPwd" title="Generar contraseña segura">
+                                    <input type="text" name="password" id="inputNuevaCuentaPwd" class="form-control font-mono fw-bold" placeholder="Ej. Farma#2026! (mín. 10)" minlength="10" required>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold btn-generar-pwd text-nowrap" data-target="inputNuevaCuentaPwd" title="Generar contraseña segura">
                                         <i class="bi bi-shuffle me-1"></i>Generar
                                     </button>
                                 </div>
@@ -163,18 +150,17 @@
                 <div class="card-pro">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <span><i class="bi bi-people-fill text-primary me-2"></i>Nómina Oficial de Personal y Gestión de Contraseñas</span>
-                        <span class="badge bg-dark rounded-pill">{{ $usuarios->count() }} cuentas</span>
+                        <span class="badge bg-dark rounded-pill">{{ $usuarios->count() }} {{ $usuarios->count() === 1 ? 'cuenta' : 'cuentas' }}</span>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
-                            <table class="table table-hover mb-0 align-middle">
+                            <table class="table table-sm table-hover mb-0 align-middle">
                                 <thead class="table-light text-muted small text-uppercase">
                                     <tr>
-                                        <th>Funcionario</th>
-                                        <th>Rol / Registro ISP</th>
-                                        <th>Horario</th>
+                                        <th class="ps-3">Funcionario</th>
+                                        <th>Rol, ISP y Horario</th>
                                         <th class="text-center">Estado</th>
-                                        <th class="text-end">Acciones</th>
+                                        <th class="text-end pe-3">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -183,11 +169,12 @@
                                             $puedeGestionar = $esSuperAdmin || !$u->isAdminOrSuper();
                                         @endphp
                                         <tr>
-                                            <td>
+                                            <td class="ps-3 py-2">
                                                 <div class="fw-bold">{{ $u->name }}</div>
-                                                <div class="small text-muted font-mono">{{ $u->rut }} • {{ $u->email }}</div>
+                                                <div class="small text-muted font-mono text-nowrap">{{ $u->rut }}</div>
+                                                <div class="small text-muted">{{ $u->email }}</div>
                                             </td>
-                                            <td>
+                                            <td class="py-2">
                                                 @php
                                                     $badgeRol = match($u->rol) {
                                                         'superadmin' => 'bg-danger text-white',
@@ -197,27 +184,30 @@
                                                         default => 'bg-secondary text-white',
                                                     };
                                                 @endphp
-                                                <span class="badge {{ $badgeRol }}">{{ $u->rol_nombre }}</span>
-                                                @if($u->registro_isp)
-                                                    <div class="small text-muted font-mono mt-1">{{ $u->registro_isp }}</div>
-                                                @endif
+                                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                                    <span class="badge {{ $badgeRol }}">{{ $u->rol_nombre }}</span>
+                                                    @if($u->registro_isp)
+                                                        <span class="badge bg-light text-dark border font-mono">{{ $u->registro_isp }}</span>
+                                                    @endif
+                                                </div>
+                                                <div class="small text-muted mt-1">{{ $u->horario_habitual }}</div>
                                             </td>
-                                            <td class="small">{{ $u->horario_habitual }}</td>
                                             <td class="text-center">
                                                 @if($u->activo)
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">ACTIVA</span>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Activa</span>
                                                 @else
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">INACTIVA</span>
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactiva</span>
                                                 @endif
                                             </td>
-                                            <td class="text-end text-nowrap">
+                                            <td class="text-end text-nowrap pe-3">
                                                 @if($puedeGestionar)
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-primary rounded-pill me-1 btn-open-reset-pwd"
                                                             data-user-id="{{ $u->id }}"
                                                             data-user-name="{{ $u->name }}"
-                                                            data-action="{{ route('admin.personal.usuarios.reset-password', $u) }}">
-                                                        <i class="bi bi-key-fill me-1"></i>Restablecer Clave
+                                                            data-action="{{ route('admin.personal.usuarios.reset-password', $u) }}"
+                                                            title="Restablecer Contraseña">
+                                                        <i class="bi bi-key-fill me-1"></i>Clave
                                                     </button>
                                                     @if($u->id !== auth()->id())
                                                         <form action="{{ route('admin.personal.usuarios.toggle', $u) }}" method="POST" class="d-inline">
@@ -261,14 +251,25 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="mb-2">
-                                <label class="form-label small fw-bold mb-1">Tipo de Turno *</label>
-                                <select name="tipo_turno" class="form-select form-select-sm" required>
-                                    <option value="DIURNO_MANANA">Turno Diurno Mañana</option>
-                                    <option value="DIURNO_TARDE">Turno Diurno Tarde</option>
-                                    <option value="NOCTURNO_GUARDIA">Turno Nocturno / Guardia 24h SEREMI</option>
-                                    <option value="ROTATIVO">Turno Rotativo Fin de Semana</option>
-                                </select>
+                            <div class="row g-2 mb-2">
+                                <div class="col-7">
+                                    <label class="form-label small fw-bold mb-1">Tipo de Turno *</label>
+                                    <select name="tipo_turno" class="form-select form-select-sm" required>
+                                        <option value="DIURNO_MANANA">Turno Diurno Mañana</option>
+                                        <option value="DIURNO_TARDE">Turno Diurno Tarde</option>
+                                        <option value="NOCTURNO_GUARDIA">Turno Nocturno / Guardia 24h SEREMI</option>
+                                        <option value="ROTATIVO">Turno Rotativo Fin de Semana</option>
+                                    </select>
+                                </div>
+                                <div class="col-5">
+                                    <label class="form-label small fw-bold mb-1">Caja Asignada *</label>
+                                    <select name="numero_caja" class="form-select form-select-sm fw-bold border-primary" required>
+                                        <option value="1">Caja 1 (Principal)</option>
+                                        <option value="2">Caja 2</option>
+                                        <option value="3">Caja 3</option>
+                                        <option value="4">Caja 4</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
@@ -306,37 +307,47 @@
                 <div class="card-pro">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <span><i class="bi bi-clock-history text-primary me-2"></i>Bitácora de Turnos Diurnos y Guardia Nocturna</span>
-                        <span class="badge bg-primary rounded-pill">{{ $turnos->count() }} turnos</span>
+                        <span class="badge bg-primary rounded-pill">{{ $turnos->count() }} {{ $turnos->count() === 1 ? 'turno' : 'turnos' }}</span>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
-                            <table class="table table-hover mb-0 align-middle">
+                            <table class="table table-sm table-hover mb-0 align-middle">
                                 <thead class="table-light text-muted small text-uppercase">
                                     <tr>
-                                        <th>Funcionario</th>
-                                        <th>Modalidad</th>
-                                        <th>Vigencia</th>
-                                        <th>Horario</th>
-                                        <th>Observaciones</th>
+                                        <th class="ps-3">Funcionario</th>
+                                        <th>Caja & Modalidad</th>
+                                        <th>Vigencia y Horario</th>
+                                        <th class="pe-3">Observaciones</th>
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    @php
+                                        $turnosMap = [
+                                            'DIURNO_MANANA' => 'Diurno Mañana',
+                                            'DIURNO_TARDE' => 'Diurno Tarde',
+                                            'NOCTURNO_GUARDIA' => 'Guardia Nocturna',
+                                            'ROTATIVO' => 'Rotativo Fin de Semana',
+                                        ];
+                                    @endphp
                                     @forelse($turnos as $t)
                                         <tr>
-                                            <td class="fw-bold">{{ $t->user->name ?? 'N/A' }}</td>
-                                            <td>
+                                            <td class="ps-3 fw-bold py-2">{{ $t->user->name ?? 'N/A' }}</td>
+                                            <td class="py-2">
+                                                <span class="badge bg-primary font-mono me-1">Caja #{{ $t->numero_caja ?? 1 }}</span>
                                                 @if($t->es_nocturno)
-                                                    <span class="badge bg-dark text-warning"><i class="bi bi-moon-stars-fill me-1"></i>NOCTURNO</span>
+                                                    <span class="badge bg-dark text-warning"><i class="bi bi-moon-stars-fill me-1"></i>Nocturno</span>
                                                 @else
-                                                    <span class="badge bg-info-subtle text-info-emphasis">{{ str_replace('_', ' ', $t->tipo_turno) }}</span>
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ $turnosMap[$t->tipo_turno] ?? ucwords(strtolower(str_replace('_', ' ', $t->tipo_turno))) }}</span>
                                                 @endif
                                             </td>
-                                            <td class="small font-mono">{{ $t->fecha_inicio->format('d/m/Y') }} → {{ $t->fecha_fin->format('d/m/Y') }}</td>
-                                            <td class="small fw-semibold">{{ $t->hora_entrada }} - {{ $t->hora_salida }}</td>
-                                            <td class="small text-muted">{{ $t->observaciones ?: '—' }}</td>
+                                            <td class="small py-2 text-nowrap">
+                                                <div class="font-mono">{{ $t->fecha_inicio->format('d/m/Y') }} → {{ $t->fecha_fin->format('d/m/Y') }}</div>
+                                                <div class="fw-semibold text-primary">{{ $t->hora_entrada }} – {{ $t->hora_salida }}</div>
+                                            </td>
+                                            <td class="small text-muted pe-3">{{ $t->observaciones ?: '—' }}</td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="5" class="text-center text-muted py-4">Sin turnos registrados.</td></tr>
+                                        <tr><td colspan="4" class="text-center text-muted py-4">Sin turnos registrados.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
@@ -472,45 +483,53 @@
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0 align-middle">
+                    <table class="table table-sm table-hover mb-0 align-middle">
                         <thead class="table-light text-muted small text-uppercase">
                             <tr>
-                                <th>Fecha / Hora (Chile)</th>
+                                <th class="ps-3">Fecha / Hora (Chile)</th>
                                 <th>Usuario & Rol</th>
                                 <th>Acción / Módulo</th>
                                 <th>Detalle</th>
-                                <th>Dirección IP</th>
-                                <th>Navegador</th>
-                                <th>Dispositivo & SO</th>
+                                <th>IP Origen</th>
+                                <th class="pe-3">Dispositivo, Navegador & SO</th>
                             </tr>
                         </thead>
                         <tbody id="tbodyAuditoriaRealtime">
+                            @php
+                                $rolesAuditMap = [
+                                    'superadmin' => 'Super Admin',
+                                    'admin' => 'Administrador',
+                                    'qf' => 'Químico Farmacéutico',
+                                    'vendedor' => 'Vendedor POS',
+                                    'bodeguero' => 'Bodega',
+                                ];
+                            @endphp
                             @forelse($auditorias as $aud)
                                 @php
                                     $disp = $aud->tipo_dispositivo;
                                     $iconoDisp = $disp === 'Móvil' ? 'bi-phone-fill text-success' : ($disp === 'Tablet' ? 'bi-tablet-fill text-info' : 'bi-pc-display text-primary');
+                                    $rolLeg = $rolesAuditMap[strtolower($aud->usuario_rol ?? '')] ?? ($aud->usuario_rol ?: 'Visitante');
                                 @endphp
                                 <tr>
-                                    <td class="small font-mono text-nowrap">{{ $aud->created_at->format('d/m/Y H:i:s') }}</td>
-                                    <td class="small">
+                                    <td class="ps-3 small font-mono text-nowrap py-2">{{ $aud->created_at->format('d/m/Y H:i:s') }}</td>
+                                    <td class="small py-2">
                                         <div class="fw-bold">{{ $aud->usuario_nombre }}</div>
-                                        <span class="badge bg-light text-dark border">{{ strtoupper($aud->usuario_rol ?? 'N/A') }}</span>
+                                        <span class="badge bg-light text-dark border">{{ $rolLeg }}</span>
                                     </td>
-                                    <td class="small">
-                                        <span class="badge bg-primary-subtle text-primary font-mono">{{ $aud->accion }}</span>
+                                    <td class="small py-2">
+                                        <span class="badge bg-primary-subtle text-primary font-mono">{{ str_replace('_', ' ', $aud->accion) }}</span>
                                         <div class="text-muted mt-1">{{ $aud->modulo }}</div>
                                     </td>
-                                    <td class="small" style="max-width: 300px;">{{ $aud->detalle }}</td>
-                                    <td class="font-mono small fw-bold text-dark">{{ $aud->ip }}</td>
-                                    <td class="small"><i class="bi bi-globe2 me-1 text-primary"></i>{{ $aud->navegador }}</td>
-                                    <td class="small">
-                                        <div class="fw-semibold"><i class="bi {{ $iconoDisp }} me-1"></i>{{ $disp }}</div>
+                                    <td class="small py-2" style="max-width: 280px;">{{ $aud->detalle }}</td>
+                                    <td class="font-mono small fw-bold text-dark text-nowrap">{{ $aud->ip }}</td>
+                                    <td class="small pe-3 py-2">
+                                        <div class="fw-semibold text-nowrap"><i class="bi {{ $iconoDisp }} me-1"></i>{{ $disp }} • {{ $aud->navegador }}</div>
                                         <div class="text-muted" style="font-size: 0.74rem;">{{ $aud->sistema_operativo }}</div>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="text-center text-muted py-4">No hay eventos de auditoría registrados aún.</td>
+                                    <td colspan="6" class="text-center text-muted py-4">No hay eventos de auditoría registrados aún.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -612,31 +631,35 @@ document.querySelectorAll('.btn-open-reset-pwd').forEach(btn => {
             }
             if (!tbody || !Array.isArray(data.auditorias)) return;
             if (data.auditorias.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No hay eventos de auditoría registrados aún.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No hay eventos de auditoría registrados aún.</td></tr>';
                 return;
             }
-            tbody.innerHTML = data.auditorias.map(aud => `
+            const rolesMap = { superadmin: 'Super Admin', admin: 'Administrador', qf: 'Químico Farmacéutico', vendedor: 'Vendedor POS', bodeguero: 'Bodega' };
+            tbody.innerHTML = data.auditorias.map(aud => {
+                const rolKey = String(aud.usuario_rol || '').toLowerCase();
+                const rolLabel = rolesMap[rolKey] || aud.usuario_rol || 'Visitante';
+                const accionLabel = String(aud.accion || '').replace(/_/g, ' ');
+                return `
                 <tr>
-                    <td class="small font-mono text-nowrap">${esc(aud.fecha)}</td>
-                    <td class="small">
+                    <td class="ps-3 small font-mono text-nowrap py-2">${esc(aud.fecha)}</td>
+                    <td class="small py-2">
                         <div class="fw-bold">${esc(aud.usuario_nombre)}</div>
-                        <span class="badge bg-light text-dark border">${esc(aud.usuario_rol)}</span>
+                        <span class="badge bg-light text-dark border">${esc(rolLabel)}</span>
                     </td>
-                    <td class="small">
-                        <span class="badge bg-primary-subtle text-primary font-mono">${esc(aud.accion)}</span>
+                    <td class="small py-2">
+                        <span class="badge bg-primary-subtle text-primary font-mono">${esc(accionLabel)}</span>
                         <div class="text-muted mt-1">${esc(aud.modulo)}</div>
                     </td>
-                    <td class="small" style="max-width: 300px;">${esc(aud.detalle)}</td>
-                    <td class="font-mono small fw-bold text-dark">${esc(aud.ip)}</td>
-                    <td class="small"><i class="bi bi-globe2 me-1 text-primary"></i>${esc(aud.navegador)}</td>
-                    <td class="small">
-                        <div class="fw-semibold">
-                            <i class="bi ${aud.dispositivo === 'Móvil' ? 'bi-phone-fill text-success' : (aud.dispositivo === 'Tablet' ? 'bi-tablet-fill text-info' : 'bi-pc-display text-primary')} me-1"></i>${esc(aud.dispositivo || 'Escritorio (PC)')}
+                    <td class="small py-2" style="max-width: 280px;">${esc(aud.detalle)}</td>
+                    <td class="font-mono small fw-bold text-dark text-nowrap">${esc(aud.ip)}</td>
+                    <td class="small pe-3 py-2">
+                        <div class="fw-semibold text-nowrap">
+                            <i class="bi ${aud.dispositivo === 'Móvil' ? 'bi-phone-fill text-success' : (aud.dispositivo === 'Tablet' ? 'bi-tablet-fill text-info' : 'bi-pc-display text-primary')} me-1"></i>${esc(aud.dispositivo || 'Escritorio (PC)')} • ${esc(aud.navegador)}
                         </div>
                         <div class="text-muted" style="font-size: 0.74rem;">${esc(aud.sistema_operativo)}</div>
                     </td>
-                </tr>
-            `).join('');
+                </tr>`;
+            }).join('');
         } catch (e) {}
     }
 

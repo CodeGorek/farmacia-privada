@@ -8,6 +8,7 @@ use App\Models\AuditoriaSistema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
@@ -20,23 +21,35 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $request->validate([
-            'identificador' => 'required|string',
+            'identificador' => 'required|email',
             'password' => 'required|string',
+        ], [
+            'identificador.email' => 'Ingresa un correo electrónico institucional válido.',
         ]);
 
-        $identificador = trim($request->identificador);
+        $identificador = strtolower(trim($request->identificador));
 
-        $user = User::where('email', $identificador)
-            ->orWhere('rut', $identificador)
-            ->first();
+        $user = User::where('email', $identificador)->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
+            AuditoriaSistema::registrar(
+                'LOGIN_FALLIDO',
+                'Seguridad / Autenticación',
+                "Intento de inicio de sesión FALLIDO para correo: \"{$identificador}\"" . ($user ? " (Cuenta existente: {$user->name}, contraseña incorrecta)" : ' (Cuenta inexistente)'),
+                $user
+            );
             return back()->withErrors([
-                'identificador' => 'Credenciales inválidas. Verifica tu correo/RUT y contraseña.',
+                'identificador' => 'Credenciales inválidas. Verifica tu correo electrónico y contraseña.',
             ])->withInput();
         }
 
         if (!$user->activo) {
+            AuditoriaSistema::registrar(
+                'LOGIN_BLOQUEADO',
+                'Seguridad / Autenticación',
+                "Intento de acceso con cuenta DESHABILITADA: {$user->name} ({$user->email}).",
+                $user
+            );
             return back()->withErrors([
                 'identificador' => "La cuenta de {$user->name} se encuentra DESHABILITADA por el Administrador.",
             ])->withInput();
@@ -105,5 +118,50 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * Autoservicio seguro: permite a cualquier funcionario cambiar su propia contraseña verificando su clave actual.
+     */
+    public function cambiarMiPassword(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return redirect()->route('login');
+        }
+
+        $validated = $request->validate([
+            'password_actual' => ['required', 'string'],
+            'nueva_password' => ['required', 'string', 'max:64', 'confirmed', Password::min(10)->mixedCase()->numbers()->symbols()],
+        ], [
+            'nueva_password.confirmed' => 'La confirmación de la nueva contraseña no coincide.',
+            'nueva_password.min' => 'La nueva contraseña debe tener al menos 10 caracteres.',
+            'nueva_password.mixed' => 'Debe incluir letras mayúsculas y minúsculas.',
+            'nueva_password.numbers' => 'Debe incluir al menos un número.',
+            'nueva_password.symbols' => 'Debe incluir al menos un símbolo (ej. !@#$%).',
+        ]);
+
+        if (!Hash::check($validated['password_actual'], $user->password)) {
+            AuditoriaSistema::registrar(
+                'LOGIN_FALLIDO',
+                'Mi Perfil / Clave',
+                "Intento fallido de cambio de contraseña propia para {$user->name} (clave actual incorrecta).",
+                $user
+            );
+            return back()->with('webpay_error', 'La contraseña actual ingresada es incorrecta.');
+        }
+
+        $user->password = Hash::make($validated['nueva_password']);
+        $user->save();
+        $request->session()->regenerate();
+
+        AuditoriaSistema::registrar(
+            'CAMBIO_PASSWORD_PROPIO',
+            'Mi Perfil / Seguridad',
+            "El funcionario {$user->name} actualizó su contraseña personal cumpliendo política OWASP.",
+            $user
+        );
+
+        return back()->with('success', 'Tu contraseña ha sido actualizada exitosamente bajo política de seguridad OWASP.');
     }
 }
