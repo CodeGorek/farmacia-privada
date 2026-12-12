@@ -26,7 +26,11 @@ class AdminPersonalController extends Controller
         }
 
         if (!$user->isAdminOrSuper()) {
-            $rutaDestino = $user->rol === 'qf' ? 'visacion.index' : 'pos.index';
+            $rutaDestino = match ($user->rol) {
+                'qf' => 'visacion.index',
+                'bodeguero' => 'bodega.index',
+                default => 'pos.index',
+            };
             return redirect()->route($rutaDestino)->with(
                 'rbac_warning',
                 "Acceso Restringido (Rol actual: {$user->rol_nombre}): Únicamente el Administrador General o Super Administrador tiene permisos para gestionar personal, turnos, licencias y auditoría."

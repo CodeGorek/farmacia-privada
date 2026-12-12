@@ -313,8 +313,98 @@
     </div>
     @endif
 
+    @if(isset($solicitudesBodega) && auth()->check() && auth()->user()->rol !== 'bodeguero')
+        @php
+            $despachadasParaVitrina = $solicitudesBodega->where('estado', 'DESPACHADA_BODEGA');
+            $pendientesBodegaUsr = $solicitudesBodega->where('estado', 'PENDIENTE_BODEGA');
+        @endphp
+        <div class="card-pro mb-4 {{ $despachadasParaVitrina->count() > 0 ? 'border-success border-2' : '' }}">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 {{ $despachadasParaVitrina->count() > 0 ? 'bg-success-subtle' : '' }}">
+                <span class="fw-extrabold text-dark">
+                    <i class="bi bi-box-arrow-in-down text-success me-2"></i>
+                    Solicitudes de Reposición a Bodega (Flujo Firmado Bodeguero → Vitrina)
+                </span>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-success rounded-pill px-2.5">{{ $despachadasParaVitrina->count() }} lista(s) para agregar a Vitrina</span>
+                    <span class="badge bg-warning text-dark rounded-pill px-2.5">{{ $pendientesBodegaUsr->count() }} esperando firma Bodeguero</span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th>Folio</th>
+                                <th>Producto / Lote</th>
+                                <th class="text-center">Cantidad</th>
+                                <th>Firma Digital Bodeguero</th>
+                                <th class="text-center">Estado</th>
+                                <th class="text-end">Acción Vitrina</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($solicitudesBodega->take(8) as $sb)
+                                <tr>
+                                    <td><span class="badge bg-dark font-mono">{{ $sb->folio }}</span></td>
+                                    <td>
+                                        <div class="fw-bold small">{{ $sb->medicamento->nombre_comercial ?? 'Producto' }}</div>
+                                        <div class="text-muted font-mono" style="font-size: 0.72rem;">Lote: {{ $sb->lote->numero_lote ?? 'N/A' }}</div>
+                                    </td>
+                                    <td class="text-center font-mono fw-bold">
+                                        {{ $sb->cantidad_despachada > 0 ? $sb->cantidad_despachada : $sb->cantidad_solicitada }} u.
+                                    </td>
+                                    <td>
+                                        @if($sb->firma_digital_bodeguero)
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-mono">
+                                                <i class="bi bi-patch-check-fill me-1"></i>{{ $sb->firma_digital_bodeguero }}
+                                            </span>
+                                            <div class="text-muted" style="font-size: 0.7rem;">{{ $sb->bodeguero->name ?? 'Bodeguero' }}</div>
+                                        @else
+                                            <span class="text-muted small">Esperando firma digital...</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center">
+                                        @if($sb->estado === 'DESPACHADA_BODEGA')
+                                            <span class="badge bg-info text-dark rounded-pill">FIRMADA • LISTA PARA VITRINA</span>
+                                        @elseif($sb->estado === 'PENDIENTE_BODEGA')
+                                            <span class="badge bg-warning text-dark rounded-pill">PENDIENTE BODEGUERO</span>
+                                        @elseif($sb->estado === 'RECIBIDA_VITRINA')
+                                            <span class="badge bg-success text-white rounded-pill">AGREGADA A VITRINA</span>
+                                        @else
+                                            <span class="badge bg-danger text-white rounded-pill">RECHAZADA</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end">
+                                        @if($sb->estado === 'DESPACHADA_BODEGA')
+                                            <form action="{{ route('bodega.recibir-vitrina', $sb) }}" method="POST" class="m-0 d-inline">
+                                                @csrf
+                                                <button type="submit" class="btn btn-verde-medico btn-sm fw-bold rounded-pill px-3 text-nowrap">
+                                                    <i class="bi bi-shop-window me-1"></i>Agregar a Vitrina (+{{ $sb->cantidad_despachada }} u.)
+                                                </button>
+                                            </form>
+                                        @elseif($sb->estado === 'RECIBIDA_VITRINA')
+                                            <span class="text-success small fw-bold"><i class="bi bi-check2-all me-1"></i>Ingresado {{ $sb->recibida_vitrina_at ? $sb->recibida_vitrina_at->format('H:i') : '' }}</span>
+                                        @elseif($sb->estado === 'RECHAZADA')
+                                            <span class="text-danger small">{{ $sb->observacion_bodeguero }}</span>
+                                        @else
+                                            <span class="text-muted small">En revisión bodega</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-3 small">No hay solicitudes de reposición recientes. Usa el botón <strong>Pedir a Bodega</strong> en cualquier lote con stock en bodega.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Matriz de Lotes Activos con BARRA DE BÚSQUEDA BODEGA y DESCUENTOS FEFO / DIARIOS -->
-    <div class="card-pro mb-4">
+    <div class="card-pro mb-4" id="seccion-descuentos-fefo">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <i class="bi bi-layers-fill text-primary me-2"></i>
@@ -496,13 +586,24 @@
                                 </td>
                                 <td class="text-end">
                                     @if($lote->stock_bodega > 0)
-                                        <form action="{{ route('inventario.lotes.traspasar', $lote) }}" method="POST" class="d-inline-flex gap-1 align-items-center justify-content-end">
-                                            @csrf
-                                            <input type="number" name="cantidad" class="form-control form-control-sm text-center fw-bold" style="width: 65px;" min="1" max="{{ $lote->stock_bodega }}" value="{{ min(10, $lote->stock_bodega) }}">
-                                            <button class="btn btn-verde-medico btn-sm text-nowrap">
-                                                <i class="bi bi-arrow-left-right me-1"></i>A Vitrina
-                                            </button>
-                                        </form>
+                                        @if(auth()->check() && auth()->user()->rol === 'vendedor')
+                                            <form action="{{ route('bodega.solicitar') }}" method="POST" class="d-inline-flex gap-1 align-items-center justify-content-end">
+                                                @csrf
+                                                <input type="hidden" name="lote_id" value="{{ $lote->id }}">
+                                                <input type="number" name="cantidad_solicitada" class="form-control form-control-sm text-center fw-bold" style="width: 65px;" min="1" max="{{ $lote->stock_bodega }}" value="{{ min(10, $lote->stock_bodega) }}">
+                                                <button type="submit" class="btn btn-primary btn-sm text-nowrap fw-bold" title="Enviar solicitud al Bodeguero para firma digital">
+                                                    <i class="bi bi-send-check me-1"></i>Pedir a Bodega
+                                                </button>
+                                            </form>
+                                        @else
+                                            <form action="{{ route('inventario.lotes.traspasar', $lote) }}" method="POST" class="d-inline-flex gap-1 align-items-center justify-content-end">
+                                                @csrf
+                                                <input type="number" name="cantidad" class="form-control form-control-sm text-center fw-bold" style="width: 65px;" min="1" max="{{ $lote->stock_bodega }}" value="{{ min(10, $lote->stock_bodega) }}">
+                                                <button class="btn btn-verde-medico btn-sm text-nowrap">
+                                                    <i class="bi bi-arrow-left-right me-1"></i>A Vitrina
+                                                </button>
+                                            </form>
+                                        @endif
                                     @else
                                         <span class="badge bg-light text-muted border">Bodega agotada</span>
                                     @endif
@@ -711,6 +812,17 @@
             aplicarFiltrosBodega();
         });
     });
+
+    // Activar filtro automáticamente si viene ?filtro=fefo (desde Campanita de Alertas o Toast FEFO)
+    const filtroUrl = @json($filtroInicial ?? '');
+    if (filtroUrl) {
+        const btnTarget = document.querySelector(`.btn-filtro-bodega[data-filter="${filtroUrl}"]`);
+        if (btnTarget) {
+            btnTarget.click();
+            const sec = document.getElementById('seccion-descuentos-fefo');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
 })();
 </script>
 @endpush

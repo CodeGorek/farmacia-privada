@@ -22,6 +22,12 @@ class OperacionesSanitariasController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
+        if ($user && $user->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El módulo de Caja Z, Boletas SII y Operaciones Clínicas no corresponde al rol Encargado de Bodega.'
+            );
+        }
         $cajaAsignadaUsuario = $user ? $user->cajaAsignada() : 1;
 
         // Admin/SuperAdmin pueden inspeccionar cualquiera de las 4 cajas (?caja=1..4); los demás ven su caja asignada por turno

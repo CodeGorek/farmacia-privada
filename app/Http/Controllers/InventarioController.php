@@ -8,6 +8,7 @@ use App\Models\Lote;
 use App\Models\LibroControlado;
 use App\Models\AuditoriaSistema;
 use App\Models\CategoriaProducto;
+use App\Models\SolicitudBodega;
 use Illuminate\Support\Facades\DB;
 
 class InventarioController extends Controller
@@ -76,6 +77,13 @@ class InventarioController extends Controller
         $categoriasDb = CategoriaProducto::where('activo', true)->orderBy('nombre')->pluck('nombre')->toArray();
         $categoriasNoMed = count($categoriasDb) > 0 ? $categoriasDb : self::CATEGORIAS_NO_MEDICAMENTOS;
 
+        $solicitudesBodega = SolicitudBodega::with(['vendedor', 'bodeguero', 'medicamento', 'lote'])
+            ->latest('id')
+            ->take(20)
+            ->get();
+
+        $filtroInicial = trim((string) $request->query('filtro', ''));
+
         return view('inventario.index', compact(
             'medicamentos',
             'soloMedicamentos',
@@ -84,6 +92,8 @@ class InventarioController extends Controller
             'controlados',
             'laboratorios',
             'categoriasNoMed',
+            'solicitudesBodega',
+            'filtroInicial',
             'q'
         ));
     }
@@ -257,6 +267,18 @@ class InventarioController extends Controller
 
     public function traspasarBodegaAVitrina(Request $request, Lote $lote)
     {
+        if (auth()->check() && auth()->user()->rol === 'vendedor') {
+            AuditoriaSistema::registrar(
+                'ACCESO_DENEGADO_RBAC',
+                'Bodega FEFO',
+                "Vendedor intentó traspaso directo desde bodega sin aprobación del Bodeguero (Lote {$lote->numero_lote})."
+            );
+            return redirect()->route('inventario.index')->with(
+                'rbac_warning',
+                'Segregación de Deberes (RBAC): Como Vendedor no puedes descontar stock directo de bodega. Envía una Solicitud a Bodega para que el Bodeguero la apruebe con su Firma Digital.'
+            );
+        }
+
         $request->validate([
             'cantidad' => 'required|integer|min:1',
         ]);

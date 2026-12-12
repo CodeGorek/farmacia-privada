@@ -293,6 +293,44 @@
             padding-left: 4px !important;
             padding-right: 4px !important;
         }
+
+        /* Campanita de alertas y Ventanitas Emergentes (Admin / SuperAdmin) */
+        @keyframes bellRing {
+            0%, 100% { transform: rotate(0deg); }
+            15% { transform: rotate(14deg); }
+            30% { transform: rotate(-12deg); }
+            45% { transform: rotate(8deg); }
+            60% { transform: rotate(-6deg); }
+        }
+        .bell-has-alerts i {
+            animation: bellRing 2.6s ease-in-out infinite;
+            transform-origin: top center;
+        }
+        .admin-toast-stack {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1090;
+            width: 370px;
+            max-width: calc(100vw - 24px);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .admin-toast-card {
+            pointer-events: auto;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.32);
+            border: 1px solid #E2E8F0;
+            overflow: hidden;
+            animation: toastSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateY(18px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
     </style>
 </head>
 <body>
@@ -300,18 +338,22 @@
 
     @php
         $visacionesPendientesCount = \App\Models\SolicitudVisacion::where('estado', 'PENDIENTE')->count();
+        $bodegaPendientesCount = \App\Models\SolicitudBodega::where('estado', 'PENDIENTE_BODEGA')->count();
+        $bodegaListasVitrinaCount = \App\Models\SolicitudBodega::where('estado', 'DESPACHADA_BODEGA')->count();
         $qfEnTurno = \App\Models\User::where('rol', 'qf')->where('activo', true)->first();
         $usuarioActual = auth()->user();
         $rolActual = $usuarioActual ? $usuarioActual->rol : 'vendedor';
         $svgRolId = match($rolActual) {
             'vendedor' => '#icon-role-vendedor',
             'qf' => '#icon-role-qf',
+            'bodeguero' => '#icon-nav-inventario',
             'admin', 'superadmin' => '#icon-role-admin',
             default => '#icon-role-vendedor'
         };
         $colorBadgeRol = match($rolActual) {
             'vendedor' => 'bg-primary text-white',
             'qf' => 'bg-success text-white',
+            'bodeguero' => 'bg-info text-dark',
             'superadmin' => 'bg-danger text-white',
             'admin' => 'bg-warning text-dark',
             default => 'bg-info text-dark'
@@ -368,6 +410,8 @@
                         Módulos de Caja y Ventas
                     @elseif($rolActual === 'qf')
                         Módulos Dirección Técnica Q.F.
+                    @elseif($rolActual === 'bodeguero')
+                        Módulos de Bodega FEFO
                     @elseif($rolActual === 'superadmin')
                         Módulos Super Administración
                     @elseif($rolActual === 'admin')
@@ -399,7 +443,28 @@
                         <li class="nav-item">
                             <a href="{{ route('inventario.index') }}" class="nav-link {{ request()->routeIs('inventario.*') ? 'active' : '' }}">
                                 <svg class="nav-svg-icon"><use href="#icon-nav-inventario"></use></svg>
-                                <span>Consulta Stock FEFO</span>
+                                <span>Stock y Pedidos Bodega</span>
+                                @if($bodegaListasVitrinaCount > 0)
+                                    <span class="ms-auto badge bg-success rounded-pill" title="Despachos firmados listos para agregar a vitrina">{{ $bodegaListasVitrinaCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+
+                    {{-- 1.5 BODEGUERO: Central de Bodega (Firma Digital) e Inventario/Lotes --}}
+                    @elseif($rolActual === 'bodeguero')
+                        <li class="nav-item">
+                            <a href="{{ route('bodega.index') }}" class="nav-link {{ request()->routeIs('bodega.*') ? 'active' : '' }}">
+                                <i class="bi bi-box-seam-fill fs-5 text-info"></i>
+                                <span>Solicitudes y Firmas</span>
+                                <span id="sidebarBadgeBodega" class="ms-auto badge {{ $bodegaPendientesCount > 0 ? 'bg-warning text-dark' : 'bg-secondary' }} rounded-pill">
+                                    {{ $bodegaPendientesCount }}
+                                </span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{{ route('inventario.index') }}" class="nav-link {{ request()->routeIs('inventario.*') ? 'active' : '' }}">
+                                <svg class="nav-svg-icon"><use href="#icon-nav-inventario"></use></svg>
+                                <span>Lotes, Recepción y 50×30</span>
                             </a>
                         </li>
 
@@ -472,9 +537,18 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a href="{{ route('bodega.index') }}" class="nav-link {{ request()->routeIs('bodega.*') ? 'active' : '' }}">
+                                <i class="bi bi-box-seam-fill fs-5 text-info"></i>
+                                <span>Control Bodega y Firmas</span>
+                                @if($bodegaPendientesCount > 0)
+                                    <span class="ms-auto badge bg-warning text-dark rounded-pill">{{ $bodegaPendientesCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a href="{{ route('inventario.index') }}" class="nav-link {{ request()->routeIs('inventario.*') ? 'active' : '' }}">
                                 <svg class="nav-svg-icon"><use href="#icon-nav-inventario"></use></svg>
-                                <span>Inventario y Bodega</span>
+                                <span>Inventario y Promociones</span>
                             </a>
                         </li>
                         <li class="nav-item">
@@ -537,6 +611,46 @@
 
                 @if($usuarioActual)
                     <div class="d-flex align-items-center gap-2">
+                        @if($usuarioActual->isAdminOrSuper())
+                            <!-- Campanita de Alertas de Riesgos SOC, FEFO y Bodega (Solo Admin / SuperAdmin) -->
+                            <div class="dropdown" id="adminAlertsBellDropdown">
+                                <button type="button"
+                                        id="btnAdminAlertsBell"
+                                        class="btn btn-sm btn-outline-dark rounded-pill position-relative px-2.5 py-1.5 d-inline-flex align-items-center gap-1"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-auto-close="outside"
+                                        aria-expanded="false"
+                                        title="Centro de Alertas: Riesgos SOC, FEFO/FIFO y Bodega">
+                                    <i class="bi bi-bell-fill fs-6 text-warning"></i>
+                                    <span class="d-none d-xl-inline small fw-bold">Alertas</span>
+                                    <span id="adminBellBadge"
+                                          class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+                                          style="font-size: 0.66rem;">0</span>
+                                </button>
+                                <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-0 mt-2" style="width: 390px; max-width: 92vw;">
+                                    <div class="p-3 bg-dark text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <div class="fw-extrabold small"><i class="bi bi-shield-exclamation text-warning me-1"></i>Centro de Alertas y Riesgos</div>
+                                            <div class="text-white-50" style="font-size: 0.7rem;" id="adminBellSubtitulo">Monitoreo FEFO, SOC y Bodega en vivo</div>
+                                        </div>
+                                        <button type="button" id="btnReplayToasts" class="btn btn-xs btn-outline-light rounded-pill px-2 py-0.5" style="font-size: 0.7rem;" title="Mostrar alertas emergentes nuevamente">
+                                            <i class="bi bi-window-stack me-1"></i>Emergentes
+                                        </button>
+                                    </div>
+                                    <div id="adminBellList" class="p-2" style="max-height: 360px; overflow-y: auto;">
+                                        <div class="text-center text-muted small py-3">Consultando alertas activas...</div>
+                                    </div>
+                                    <div class="p-2.5 bg-light border-top rounded-bottom-4 d-flex justify-content-between gap-2">
+                                        <a href="{{ route('inventario.index', ['filtro' => 'fefo']) }}#seccion-descuentos-fefo" class="btn btn-warning btn-sm fw-bold text-dark flex-grow-1 rounded-3" style="font-size: 0.76rem;">
+                                            <i class="bi bi-percent me-1"></i>Descuentos FEFO
+                                        </a>
+                                        <a href="{{ route('admin.seguridad.index') }}" class="btn btn-outline-danger btn-sm fw-bold flex-grow-1 rounded-3" style="font-size: 0.76rem;">
+                                            <i class="bi bi-radar me-1"></i>Radar SOC
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                         <div class="d-none d-sm-flex align-items-center gap-2">
                             <svg width="24" height="24"><use href="{{ $svgRolId }}"></use></svg>
                             <div class="text-end leading-tight">
@@ -611,6 +725,11 @@
     </div>
     @endif
 
+    @if($usuarioActual && $usuarioActual->isAdminOrSuper())
+        <!-- Contenedor de Ventanitas Emergentes (Toasts de Riesgo y FEFO) -->
+        <div id="adminToastContainer" class="admin-toast-stack" aria-live="polite" aria-atomic="true"></div>
+    @endif
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         window.playScannerBeep = function(success = true) {
@@ -659,6 +778,189 @@
             }
         })();
     </script>
+    @if($usuarioActual && $usuarioActual->isAdminOrSuper())
+    <script>
+        (function() {
+            const bellBtn = document.getElementById('btnAdminAlertsBell');
+            const bellBadge = document.getElementById('adminBellBadge');
+            const bellList = document.getElementById('adminBellList');
+            const bellSub = document.getElementById('adminBellSubtitulo');
+            const toastStack = document.getElementById('adminToastContainer');
+            const btnReplay = document.getElementById('btnReplayToasts');
+            const STORAGE_KEY = 'pharmacore_admin_seen_alerts_v1';
+
+            let ultimasAlertas = [];
+
+            function getSeenIds() {
+                try {
+                    return new Set(JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]'));
+                } catch (e) {
+                    return new Set();
+                }
+            }
+
+            function markSeen(id) {
+                const seen = getSeenIds();
+                seen.add(id);
+                try {
+                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(seen).slice(-60)));
+                } catch (e) {}
+            }
+
+            function esc(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function metaByTipo(alerta) {
+                if (alerta.tipo === 'FEFO') {
+                    return {
+                        badge: alerta.severidad === 'critica' ? 'bg-danger text-white' : 'bg-warning text-dark',
+                        border: alerta.severidad === 'critica' ? '#DC2626' : '#F59E0B',
+                        icon: 'bi-hourglass-split text-danger',
+                        btn: 'btn-warning text-dark',
+                    };
+                }
+                if (alerta.tipo === 'SEGURIDAD' || alerta.tipo === 'SANITARIO') {
+                    return {
+                        badge: 'bg-danger text-white',
+                        border: '#DC2626',
+                        icon: 'bi-shield-exclamation text-danger',
+                        btn: 'btn-danger text-white',
+                    };
+                }
+                if (alerta.tipo === 'BODEGA') {
+                    return {
+                        badge: 'bg-info text-dark',
+                        border: '#0284C7',
+                        icon: 'bi-box-seam-fill text-info',
+                        btn: 'btn-primary text-white',
+                    };
+                }
+                return {
+                    badge: 'bg-warning text-dark',
+                    border: '#D97706',
+                    icon: 'bi-exclamation-triangle-fill text-warning',
+                    btn: 'btn-outline-dark',
+                };
+            }
+
+            function mostrarToastEmergente(alerta) {
+                if (!toastStack) return;
+                if (toastStack.children.length >= 3) return;
+                const m = metaByTipo(alerta);
+                const card = document.createElement('div');
+                card.className = 'admin-toast-card';
+                card.style.borderLeft = `5px solid ${m.border}`;
+                card.innerHTML = `
+                    <div class="p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="d-flex align-items-center gap-1.5">
+                                <i class="bi ${m.icon} fs-6"></i>
+                                <span class="badge ${m.badge} rounded-pill" style="font-size: 0.65rem;">${esc(alerta.tipo)}</span>
+                                <span class="text-muted font-mono" style="font-size: 0.68rem;">${esc(alerta.hora)}</span>
+                            </div>
+                            <button type="button" class="btn-close btn-close-sm" aria-label="Cerrar"></button>
+                        </div>
+                        <div class="fw-extrabold small text-dark mb-1">${esc(alerta.titulo)}</div>
+                        <div class="text-muted mb-2" style="font-size: 0.76rem; line-height: 1.35;">${esc(alerta.mensaje)}</div>
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <a href="${esc(alerta.cta_url)}" class="btn btn-sm ${m.btn} fw-bold rounded-pill px-3 py-1" style="font-size: 0.74rem;">
+                                ${esc(alerta.cta_label)} <i class="bi bi-arrow-right-short"></i>
+                            </a>
+                            <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none p-0 btn-dismiss-toast" style="font-size: 0.72rem;">Descartar</button>
+                        </div>
+                    </div>
+                `;
+                const closeFn = () => {
+                    markSeen(alerta.id);
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateX(20px)';
+                    card.style.transition = 'all 0.2s ease';
+                    setTimeout(() => card.remove(), 200);
+                };
+                card.querySelector('.btn-close').addEventListener('click', closeFn);
+                card.querySelector('.btn-dismiss-toast').addEventListener('click', closeFn);
+                toastStack.appendChild(card);
+                markSeen(alerta.id);
+            }
+
+            function renderCampanita(data, forcePopups = false) {
+                ultimasAlertas = data.alertas || [];
+                const total = data.total || 0;
+                if (bellBadge) {
+                    if (total > 0) {
+                        bellBadge.textContent = total > 99 ? '99+' : String(total);
+                        bellBadge.classList.remove('d-none');
+                        bellBtn?.classList.add('bell-has-alerts');
+                    } else {
+                        bellBadge.classList.add('d-none');
+                        bellBtn?.classList.remove('bell-has-alerts');
+                    }
+                }
+                if (bellSub) {
+                    bellSub.textContent = `${total} alerta(s) activa(s) · ${data.criticas || 0} crítica(s) · ${data.timestamp || ''}`;
+                }
+                if (bellList) {
+                    if (ultimasAlertas.length === 0) {
+                        bellList.innerHTML = `
+                            <div class="text-center py-4 text-muted small">
+                                <i class="bi bi-shield-check fs-2 text-success d-block mb-1"></i>
+                                Todo en orden. Sin riesgos críticos ni lotes FEFO pendientes.
+                            </div>
+                        `;
+                    } else {
+                        bellList.innerHTML = ultimasAlertas.map(a => {
+                            const m = metaByTipo(a);
+                            return `
+                                <div class="p-2.5 mb-2 rounded-3 border bg-white" style="border-left: 4px solid ${m.border} !important;">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge ${m.badge}" style="font-size: 0.64rem;">${esc(a.tipo)}</span>
+                                        <span class="text-muted font-mono" style="font-size: 0.68rem;">${esc(a.hora)}</span>
+                                    </div>
+                                    <div class="fw-bold text-dark" style="font-size: 0.8rem;">${esc(a.titulo)}</div>
+                                    <div class="text-muted mb-2" style="font-size: 0.74rem; line-height: 1.3;">${esc(a.mensaje)}</div>
+                                    <a href="${esc(a.cta_url)}" class="btn btn-sm ${m.btn} fw-bold rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;">
+                                        ${esc(a.cta_label)} <i class="bi bi-arrow-right-short"></i>
+                                    </a>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // Mostrar ventanitas emergentes para alertas nuevas (priorizando FEFO y Riesgos SOC)
+                const seen = forcePopups ? new Set() : getSeenIds();
+                const candidatas = ultimasAlertas.filter(a => !seen.has(a.id) && (a.tipo === 'FEFO' || a.tipo === 'SEGURIDAD' || a.tipo === 'SANITARIO' || a.tipo === 'BODEGA'));
+                candidatas.slice(0, 3).forEach((alerta, idx) => {
+                    setTimeout(() => mostrarToastEmergente(alerta), idx * 450);
+                });
+            }
+
+            async function pollAlertasAdmin(forcePopups = false) {
+                try {
+                    const res = await fetch("{{ route('admin.seguridad.alertas.json') }}", { headers: { 'Accept': 'application/json' } });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    renderCampanita(data, forcePopups);
+                } catch (e) {}
+            }
+
+            if (btnReplay) {
+                btnReplay.addEventListener('click', () => {
+                    if (toastStack) toastStack.innerHTML = '';
+                    renderCampanita({ total: ultimasAlertas.length, criticas: ultimasAlertas.filter(x => x.severidad === 'critica').length, alertas: ultimasAlertas, timestamp: '' }, true);
+                });
+            }
+
+            pollAlertasAdmin(false);
+            setInterval(() => pollAlertasAdmin(false), 12000);
+        })();
+    </script>
+    @endif
     @stack('scripts')
 </body>
 </html>

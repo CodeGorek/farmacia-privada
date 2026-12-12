@@ -10,6 +10,7 @@ use App\Http\Controllers\OperacionesSanitariasController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\ReporteDashboardController;
+use App\Http\Controllers\BodegaController;
 use App\Models\AuditoriaSistema;
 
 // Portal de Login Público (Sin menús ni vistas internas)
@@ -87,11 +88,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/ausencias', [AdminPersonalController::class, 'storeAusenciaReemplazo'])->name('ausencias.store');
     });
 
-    // Dashboard de Ciberseguridad (SOC) y Backups de Base de Datos — Exclusivo Admin / SuperAdmin
+    // Dashboard de Ciberseguridad (SOC), Alertas en Vivo y Backups de Base de Datos — Exclusivo Admin / SuperAdmin
     Route::prefix('admin/seguridad')->name('admin.seguridad.')->group(function () {
         Route::get('/', [SeguridadController::class, 'index'])->name('index');
+        Route::get('/alertas-json', [SeguridadController::class, 'alertasJson'])->name('alertas.json');
         Route::post('/backup', [SeguridadController::class, 'crearBackup'])->name('backup');
         Route::get('/backup/descargar/{archivo}', [SeguridadController::class, 'descargarBackup'])->name('backup.descargar');
+    });
+
+    // Módulo de Bodega FEFO y Solicitudes de Reposición Vendedor -> Bodeguero (Firma Digital) -> Vitrina
+    Route::prefix('bodega')->name('bodega.')->group(function () {
+        Route::get('/', [BodegaController::class, 'index'])->name('index');
+        Route::get('/pendientes-json', [BodegaController::class, 'pendientesJson'])->name('pendientes.json');
+        Route::post('/solicitar', [BodegaController::class, 'solicitarDesdeVendedor'])->name('solicitar');
+        Route::post('/{solicitud}/aprobar', [BodegaController::class, 'aprobarYFirmar'])->name('aprobar');
+        Route::post('/{solicitud}/rechazar', [BodegaController::class, 'rechazar'])->name('rechazar');
+        Route::post('/{solicitud}/recibir-vitrina', [BodegaController::class, 'confirmarRecepcionVitrina'])->name('recibir-vitrina');
     });
 
     // Módulo de Inventario, Productos No Farmacéuticos, Categorías, Lotes FEFO, Descuentos, 2x1 y Etiquetas 50x30

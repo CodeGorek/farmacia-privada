@@ -19,9 +19,10 @@ class VisacionQfController extends Controller
                 'Visación Q.F.',
                 "Intento no autorizado de {$user->name} ({$user->rol_nombre}) para acceder a Visación de Recetas ISP."
             );
-            return redirect()->route('pos.index')->with(
+            $rutaDestino = $user->rol === 'bodeguero' ? 'bodega.index' : 'pos.index';
+            return redirect()->route($rutaDestino)->with(
                 'rbac_warning',
-                "Acceso Restringido (Rol actual: {$user->rol_nombre}): Como Vendedor puedes enviar solicitudes desde tu Caja POS, pero únicamente el Químico Farmacéutico (Director Técnico) está facultado para visar y aprobar recetas médicas."
+                "Acceso Restringido (Rol actual: {$user->rol_nombre}): Únicamente el Químico Farmacéutico (Director Técnico) está facultado para visar y aprobar recetas médicas."
             );
         }
         return null;

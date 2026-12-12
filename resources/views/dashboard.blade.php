@@ -139,62 +139,147 @@
         </div>
     </div>
 
+    <!-- Panel Interactivo de Salud Operativa 360° (Didáctico y Accionable) -->
+    @php
+        $totalLotesSem = max(1, ($semaforo['critico'] + $semaforo['proximo'] + $semaforo['optimo']));
+        $saludFefoPct = round(($semaforo['optimo'] / $totalLotesSem) * 100);
+        $totalStockGlobal = max(1, $stockVitrinaTotal + $stockBodegaTotal);
+        $pctVitrina = round(($stockVitrinaTotal / $totalStockGlobal) * 100);
+        $pctBodega = 100 - $pctVitrina;
+        $esAdminView = auth()->check() && auth()->user()->isAdminOrSuper();
+    @endphp
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card-pro p-3 h-100 border-start border-4 {{ $semaforo['critico'] > 0 ? 'border-danger' : 'border-success' }}">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-extrabold small text-dark"><i class="bi bi-heart-pulse-fill text-danger me-1"></i>Salud de Vencimientos FEFO</span>
+                    <span class="badge {{ $saludFefoPct >= 60 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} font-mono">{{ $saludFefoPct }}% Óptimo</span>
+                </div>
+                <div class="progress rounded-pill mb-2" style="height: 10px;">
+                    <div class="progress-bar bg-danger" style="width: {{ round(($semaforo['critico'] / $totalLotesSem) * 100) }}%" title="Crítico ≤30d"></div>
+                    <div class="progress-bar bg-warning" style="width: {{ round(($semaforo['proximo'] / $totalLotesSem) * 100) }}%" title="Próximo 31-90d"></div>
+                    <div class="progress-bar bg-success" style="width: {{ $saludFefoPct }}%" title="Óptimo >90d"></div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted" style="font-size: 0.74rem;">{{ $semaforo['critico'] }} crítico(s) · {{ $semaforo['proximo'] }} próximo(s)</span>
+                    @if($esAdminView)
+                        <a href="{{ route('inventario.index', ['filtro' => 'fefo']) }}#seccion-descuentos-fefo" class="btn btn-warning btn-xs fw-bold text-dark rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;">
+                            <i class="bi bi-percent me-1"></i>Aplicar Descuentos
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card-pro p-3 h-100 border-start border-4 border-primary">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-extrabold small text-dark"><i class="bi bi-box-seam-fill text-primary me-1"></i>Balance Vitrina vs. Bodega</span>
+                    <span class="badge bg-primary-subtle text-primary font-mono">{{ $pctVitrina }}% / {{ $pctBodega }}%</span>
+                </div>
+                <div class="progress rounded-pill mb-2" style="height: 10px;">
+                    <div class="progress-bar bg-primary" style="width: {{ $pctVitrina }}%" title="Vitrina"></div>
+                    <div class="progress-bar bg-info" style="width: {{ $pctBodega }}%" title="Bodega"></div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted" style="font-size: 0.74rem;">Solicitudes Bodega: <strong>{{ $bodegaPendientes ?? 0 }}</strong> pend. · <strong>{{ $bodegaTransito ?? 0 }}</strong> tránsito</span>
+                    @if($esAdminView)
+                        <a href="{{ route('bodega.index') }}" class="btn btn-outline-primary btn-xs fw-bold rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;">
+                            Control Bodega →
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card-pro p-3 h-100 border-start border-4 {{ ($alertasSoc24h ?? 0) > 0 ? 'border-warning' : 'border-success' }}">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-extrabold small text-dark"><i class="bi bi-shield-check text-success me-1"></i>Estado Ciberseguridad SOC (24h)</span>
+                    <span class="badge {{ ($alertasSoc24h ?? 0) > 0 ? 'bg-danger text-white' : 'bg-success text-white' }} font-mono">
+                        {{ ($alertasSoc24h ?? 0) > 0 ? ($alertasSoc24h . ' evento(s)') : 'PERÍMETRO OK' }}
+                    </span>
+                </div>
+                <div class="text-muted mb-2" style="font-size: 0.75rem;">
+                    Monitoreo OWASP activo: fuerza bruta 429, RBAC, sesiones revocadas y trazabilidad de firmas.
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted" style="font-size: 0.72rem;"><i class="bi bi-lock-fill text-success me-1"></i>Bcrypt · CSRF · HSTS</span>
+                    @if($esAdminView)
+                        <a href="{{ route('admin.seguridad.index') }}" class="btn btn-outline-danger btn-xs fw-bold rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;">
+                            Radar SOC →
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Fila de Gráficos Interactivos en Tiempo Real -->
     <div class="row g-4 mb-4">
-        <!-- Gráfico de Flujo de Transacciones y Medios de Pago -->
+        <!-- Gráfico Interactivo Multi-Vista (Ventas / Medios de Pago / Vitrina vs Bodega) -->
         <div class="col-lg-8">
             <div class="card-pro h-100">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div>
-                        <i class="bi bi-graph-up-arrow text-success me-2"></i>
-                        <span>Curva de Ventas POS en Tiempo Real (Últimos Folios Emitidos)</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-graph-up-arrow text-success"></i>
+                        <span id="tituloGraficoPrincipal">Curva de Ventas POS en Tiempo Real (Últimos Folios)</span>
                     </div>
-                    <div class="d-flex gap-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Cambiar vista de gráfico">
+                        <button type="button" class="btn btn-dark fw-bold btn-chart-mode active" data-mode="ventas">
+                            <i class="bi bi-bar-chart-line me-1"></i>Ventas
+                        </button>
+                        <button type="button" class="btn btn-outline-dark fw-semibold btn-chart-mode" data-mode="pagos">
+                            <i class="bi bi-credit-card me-1"></i>Pagos
+                        </button>
+                        <button type="button" class="btn btn-outline-dark fw-semibold btn-chart-mode" data-mode="stock">
+                            <i class="bi bi-boxes me-1"></i>Vitrina vs Bodega
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap gap-2 mb-2">
                         <span class="badge bg-success-subtle text-success font-mono">Efectivo: ${{ number_format($metodosPagoData['efectivo'], 0, ',', '.') }}</span>
                         <span class="badge bg-primary-subtle text-primary font-mono">Débito: ${{ number_format($metodosPagoData['debito'], 0, ',', '.') }}</span>
                         <span class="badge bg-info-subtle text-info-emphasis font-mono">Crédito: ${{ number_format($metodosPagoData['credito'], 0, ',', '.') }}</span>
                     </div>
-                </div>
-                <div class="card-body">
-                    <div style="height: 265px;">
+                    <div style="height: 250px;">
                         <canvas id="chartVentasRealtime"></canvas>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Semáforo Sanitario FEFO -->
+        <!-- Semáforo Sanitario FEFO Interactivo -->
         <div class="col-lg-4">
             <div class="card-pro h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <div>
                         <i class="bi bi-pie-chart-fill text-primary me-2"></i>
-                        <span>Semáforo Sanitario FEFO</span>
+                        <span>Semáforo FEFO (Clic para filtrar)</span>
                     </div>
-                    <span class="badge bg-light text-dark border">Lotes en Vitrina</span>
+                    <button type="button" id="btnLimpiarFiltroSem" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0 d-none" style="font-size: 0.7rem;">Ver Todos</button>
                 </div>
                 <div class="card-body d-flex flex-column justify-content-between">
-                    <div style="height: 185px;" class="position-relative">
+                    <div style="height: 175px;" class="position-relative">
                         <canvas id="chartSemaforoFefo"></canvas>
                     </div>
                     <div class="row text-center g-2 mt-2 pt-2 border-top">
                         <div class="col-4">
-                            <div class="p-2 rounded-3 bg-danger-subtle">
+                            <button type="button" class="w-100 border-0 p-2 rounded-3 bg-danger-subtle btn-sem-filter" data-sem="critico" title="Filtrar productos críticos ≤30d">
                                 <div class="fw-extrabold text-danger fs-5 font-mono" id="semCritico">{{ $semaforo['critico'] }}</div>
-                                <div class="text-danger fw-semibold" style="font-size: 0.7rem;">Crítico (≤30d)</div>
-                            </div>
+                                <div class="text-danger fw-semibold" style="font-size: 0.68rem;">Crítico (≤30d)</div>
+                            </button>
                         </div>
                         <div class="col-4">
-                            <div class="p-2 rounded-3 bg-warning-subtle">
+                            <button type="button" class="w-100 border-0 p-2 rounded-3 bg-warning-subtle btn-sem-filter" data-sem="proximo" title="Filtrar productos próximos 31-90d">
                                 <div class="fw-extrabold text-warning-emphasis fs-5 font-mono" id="semProximo">{{ $semaforo['proximo'] }}</div>
-                                <div class="text-warning-emphasis fw-semibold" style="font-size: 0.7rem;">Próximo (31-90d)</div>
-                            </div>
+                                <div class="text-warning-emphasis fw-semibold" style="font-size: 0.68rem;">Próximo (31-90d)</div>
+                            </button>
                         </div>
                         <div class="col-4">
-                            <div class="p-2 rounded-3 bg-success-subtle">
+                            <button type="button" class="w-100 border-0 p-2 rounded-3 bg-success-subtle btn-sem-filter" data-sem="optimo" title="Filtrar productos óptimos >90d">
                                 <div class="fw-extrabold text-success fs-5 font-mono" id="semOptimo">{{ $semaforo['optimo'] }}</div>
-                                <div class="text-success fw-semibold" style="font-size: 0.7rem;">Óptimo (>90d)</div>
-                            </div>
+                                <div class="text-success fw-semibold" style="font-size: 0.68rem;">Óptimo (>90d)</div>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -317,12 +402,19 @@
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card-pro h-100">
-                <div class="card-header d-flex justify-content-between align-items-center">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div class="d-flex align-items-center gap-2 text-danger">
                         <i class="bi bi-exclamation-octagon-fill"></i>
                         <span>Cola de Prioridad FEFO (Vencimientos ≤ 90 días)</span>
                     </div>
-                    <span class="badge bg-danger text-white rounded-pill">{{ $lotesPorVencer->count() }} lotes</span>
+                    <div class="d-flex align-items-center gap-2">
+                        @if(auth()->check() && auth()->user()->isAdminOrSuper())
+                            <a href="{{ route('inventario.index', ['filtro' => 'fefo']) }}#seccion-descuentos-fefo" class="btn btn-warning btn-xs fw-bold text-dark rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;">
+                                <i class="bi bi-percent me-1"></i>Descuentos / Promos
+                            </a>
+                        @endif
+                        <span class="badge bg-danger text-white rounded-pill">{{ $lotesPorVencer->count() }} lotes</span>
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -430,6 +522,67 @@
             </div>
         </div>
     </div>
+
+    @if(auth()->check() && auth()->user()->isAdminOrSuper() && isset($ultimasFirmasBodega))
+        <!-- Panel de Trazabilidad de Bodega y Firmas Digitales (Control Gerencial Admin / SuperAdmin) -->
+        <div class="card-pro mt-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><i class="bi bi-pen-fill text-primary me-2"></i>Últimos Movimientos Firmados en Bodega (Trazabilidad Bodeguero → Vitrina)</span>
+                <a href="{{ route('bodega.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">
+                    <i class="bi bi-box-seam me-1"></i>Ver Panel Completo de Bodega
+                </a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th>Folio</th>
+                                <th>Producto / Lote</th>
+                                <th>Solicitó (Vendedor)</th>
+                                <th>Firma Digital Bodeguero</th>
+                                <th class="text-center">Cant.</th>
+                                <th class="text-center">Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($ultimasFirmasBodega as $fb)
+                                <tr>
+                                    <td><span class="badge bg-dark font-mono">{{ $fb->folio }}</span></td>
+                                    <td>
+                                        <span class="fw-bold small">{{ $fb->medicamento->nombre_comercial ?? 'Producto' }}</span>
+                                        <span class="badge bg-light text-dark border font-mono ms-1">{{ $fb->lote->numero_lote ?? '-' }}</span>
+                                    </td>
+                                    <td class="small">{{ $fb->vendedor->name ?? 'Vendedor' }}</td>
+                                    <td>
+                                        @if($fb->firma_digital_bodeguero)
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-mono">{{ $fb->firma_digital_bodeguero }}</span>
+                                        @else
+                                            <span class="text-muted small">Pendiente firma</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center font-mono fw-bold">{{ $fb->cantidad_despachada > 0 ? $fb->cantidad_despachada : $fb->cantidad_solicitada }} u.</td>
+                                    <td class="text-center">
+                                        @if($fb->estado === 'RECIBIDA_VITRINA')
+                                            <span class="badge bg-success">EN VITRINA</span>
+                                        @elseif($fb->estado === 'DESPACHADA_BODEGA')
+                                            <span class="badge bg-info text-dark">DESPACHADA</span>
+                                        @elseif($fb->estado === 'PENDIENTE_BODEGA')
+                                            <span class="badge bg-warning text-dark">PENDIENTE</span>
+                                        @else
+                                            <span class="badge bg-danger">RECHAZADA</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="text-center text-muted py-3 small">Sin solicitudes registradas todavía.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection
 
@@ -490,7 +643,7 @@
         }
     });
 
-    // 2. Gráfico Semáforo FEFO
+    // 2. Gráfico Semáforo FEFO Interactivo
     const ctxSem = document.getElementById('chartSemaforoFefo').getContext('2d');
     const chartSemaforo = new Chart(ctxSem, {
         type: 'doughnut',
@@ -500,7 +653,8 @@
                 data: [semaforoInicial.critico, semaforoInicial.proximo, semaforoInicial.optimo],
                 backgroundColor: ['#EF4444', '#F59E0B', '#10B981'],
                 borderWidth: 2,
-                borderColor: '#ffffff'
+                borderColor: '#ffffff',
+                hoverOffset: 8
             }]
         },
         options: {
@@ -508,11 +662,124 @@
             responsive: true,
             maintainAspectRatio: false,
             cutout: '66%',
+            onClick: (evt, elems) => {
+                if (!elems || !elems.length) return;
+                const keys = ['critico', 'proximo', 'optimo'];
+                filtrarTablaPorSemaforo(keys[elems[0].index]);
+            },
             plugins: {
                 legend: { position: 'bottom', labels: { boxWidth: 12 } }
             }
         }
     });
+
+    // Interactividad Multi-Vista del Gráfico Principal (Ventas | Medios de Pago | Vitrina vs Bodega)
+    const metodosPagoInicial = @json($metodosPagoData);
+    let modoGraficoActual = 'ventas';
+    const tituloGrafico = document.getElementById('tituloGraficoPrincipal');
+
+    function cambiarModoGrafico(mode) {
+        modoGraficoActual = mode;
+        document.querySelectorAll('.btn-chart-mode').forEach(b => {
+            const active = b.dataset.mode === mode;
+            b.classList.toggle('btn-dark', active);
+            b.classList.toggle('btn-outline-dark', !active);
+            b.classList.toggle('active', active);
+        });
+
+        if (mode === 'ventas') {
+            if (tituloGrafico) tituloGrafico.textContent = 'Curva de Ventas POS en Tiempo Real (Últimos Folios)';
+            chartVentas.data.labels = ventasIniciales.map(v => '#' + String(v.id).padStart(4, '0'));
+            chartVentas.data.datasets = [
+                {
+                    type: 'line',
+                    label: 'Tendencia Ticket ($ CLP)',
+                    data: ventasIniciales.map(v => parseFloat(v.total)),
+                    borderColor: '#10B981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                    borderWidth: 3,
+                    tension: 0.35,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#059669',
+                },
+                {
+                    type: 'bar',
+                    label: 'Monto Venta ($ CLP)',
+                    data: ventasIniciales.map(v => parseFloat(v.total)),
+                    backgroundColor: 'rgba(30, 64, 175, 0.78)',
+                    borderRadius: 8,
+                    maxBarThickness: 42,
+                }
+            ];
+            chartVentas.options.scales.y.ticks.callback = (val) => '$' + val.toLocaleString('es-CL');
+        } else if (mode === 'pagos') {
+            if (tituloGrafico) tituloGrafico.textContent = 'Distribución de Ingresos por Medio de Pago ($ CLP)';
+            chartVentas.data.labels = ['Efectivo', 'Débito (Redcompra)', 'Crédito', 'Prepago', 'Transferencia'];
+            chartVentas.data.datasets = [{
+                type: 'bar',
+                label: 'Total Recaudado ($ CLP)',
+                data: [
+                    metodosPagoInicial.efectivo || 0,
+                    metodosPagoInicial.debito || 0,
+                    metodosPagoInicial.credito || 0,
+                    metodosPagoInicial.prepago || 0,
+                    metodosPagoInicial.transferencia || 0,
+                ],
+                backgroundColor: ['#10B981', '#2563EB', '#7C3AED', '#0EA5E9', '#F59E0B'],
+                borderRadius: 10,
+                maxBarThickness: 54,
+            }];
+            chartVentas.options.scales.y.ticks.callback = (val) => '$' + val.toLocaleString('es-CL');
+        } else if (mode === 'stock') {
+            if (tituloGrafico) tituloGrafico.textContent = 'Comparativa Interactiva de Stock: Vitrina vs. Bodega por Producto';
+            const topMeds = catalogoActual.slice(0, 8);
+            chartVentas.data.labels = topMeds.map(m => m.nombre_comercial.length > 22 ? m.nombre_comercial.slice(0, 22) + '…' : m.nombre_comercial);
+            chartVentas.data.datasets = [
+                {
+                    type: 'bar',
+                    label: 'Stock Vitrina (u.)',
+                    data: topMeds.map(m => m.stock_vitrina),
+                    backgroundColor: '#1E40AF',
+                    borderRadius: 6,
+                },
+                {
+                    type: 'bar',
+                    label: 'Stock Bodega (u.)',
+                    data: topMeds.map(m => m.stock_bodega),
+                    backgroundColor: '#06B6D4',
+                    borderRadius: 6,
+                }
+            ];
+            chartVentas.options.scales.y.ticks.callback = (val) => val + ' u.';
+        }
+        chartVentas.update();
+    }
+
+    document.querySelectorAll('.btn-chart-mode').forEach(btn => {
+        btn.addEventListener('click', () => cambiarModoGrafico(btn.dataset.mode));
+    });
+
+    // Filtro interactivo de tabla al hacer clic en Semáforo FEFO
+    const btnLimpiarSem = document.getElementById('btnLimpiarFiltroSem');
+    function filtrarTablaPorSemaforo(nivel) {
+        const rows = document.querySelectorAll('#tbodyEstadoCatalogo tr');
+        rows.forEach(r => {
+            const dias = parseInt(r.dataset.sortVencimiento || '99999', 10);
+            let show = true;
+            if (nivel === 'critico') show = dias <= 30;
+            else if (nivel === 'proximo') show = dias > 30 && dias <= 90;
+            else if (nivel === 'optimo') show = dias > 90;
+            r.style.display = show ? '' : 'none';
+        });
+        if (btnLimpiarSem) btnLimpiarSem.classList.toggle('d-none', !nivel);
+    }
+
+    document.querySelectorAll('.btn-sem-filter').forEach(btn => {
+        btn.addEventListener('click', () => filtrarTablaPorSemaforo(btn.dataset.sem));
+    });
+    if (btnLimpiarSem) {
+        btnLimpiarSem.addEventListener('click', () => filtrarTablaPorSemaforo(null));
+    }
 
     // 3. Verificador Rápido de Precio y Stock por Pistola de Código de Barras en el Dashboard
     const inputCheck = document.getElementById('dashboardBarcodeCheck');
@@ -599,12 +866,14 @@
             ];
             chartSemaforo.update('none');
 
-            // Actualizar gráfico de ventas y tabla en tiempo real
-            const ventasRev = data.ultimasVentas.slice().sort((a, b) => a.id - b.id);
-            chartVentas.data.labels = ventasRev.map(v => v.folio);
-            chartVentas.data.datasets[0].data = ventasRev.map(v => v.total);
-            chartVentas.data.datasets[1].data = ventasRev.map(v => v.total);
-            chartVentas.update('none');
+            // Actualizar gráfico de ventas solo cuando el usuario está en modo 'ventas'
+            if (modoGraficoActual === 'ventas' && chartVentas.data.datasets.length >= 2) {
+                const ventasRev = data.ultimasVentas.slice().sort((a, b) => a.id - b.id);
+                chartVentas.data.labels = ventasRev.map(v => v.folio);
+                chartVentas.data.datasets[0].data = ventasRev.map(v => v.total);
+                chartVentas.data.datasets[1].data = ventasRev.map(v => v.total);
+                chartVentas.update('none');
+            }
 
             const tbodyVentas = document.getElementById('tbodyUltimasVentas');
             if (tbodyVentas && data.ultimasVentas.length > 0) {

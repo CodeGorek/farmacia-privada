@@ -20,6 +20,7 @@ use App\Models\OrdenCompra;
 use App\Models\Farmacovigilancia;
 use App\Models\Cliente;
 use App\Models\AuditoriaSistema;
+use App\Models\SolicitudBodega;
 use App\Http\Controllers\PosController;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -33,6 +34,7 @@ class DatabaseSeeder extends Seeder
             ['nombre' => 'Auxiliar de Farmacia', 'descripcion' => 'Dispensación en punto de venta (POS)', 'created_at' => now(), 'updated_at' => now()],
             ['nombre' => 'Administrador General', 'descripcion' => 'Gestión de cuentas, turnos, licencias y reemplazos', 'created_at' => now(), 'updated_at' => now()],
             ['nombre' => 'Super Administrador', 'descripcion' => 'Control total del sistema, gestión de administradores y auditoría', 'created_at' => now(), 'updated_at' => now()],
+            ['nombre' => 'Encargado de Bodega', 'descripcion' => 'Recepción de lotes FEFO, despacho firmado a vitrina y control de inventario en bodega', 'created_at' => now(), 'updated_at' => now()],
         ]);
 
         // 0. CUENTA SUPER ADMINISTRADOR
@@ -107,6 +109,18 @@ class DatabaseSeeder extends Seeder
             'horario_habitual' => 'Lunes a Sábado 14:00 - 22:00',
             'activo' => true,
             'password' => Hash::make('TurnoTarde#2026!'),
+        ]);
+
+        $bodeguero = User::create([
+            'rut' => '16.820.415-3',
+            'name' => 'Rodrigo Andrés Silva (Bodeguero FEFO)',
+            'email' => 'bodeguero@farmacia.cl',
+            'rol' => 'bodeguero',
+            'registro_isp' => null,
+            'telefono' => '+56 9 6214 8830',
+            'horario_habitual' => 'Lunes a Viernes 08:00 - 17:30',
+            'activo' => true,
+            'password' => Hash::make('BodegaFefo#2026!'),
         ]);
 
         // 2. TURNOS DIURNOS Y NOCTURNOS
@@ -632,5 +646,72 @@ class DatabaseSeeder extends Seeder
             'sistema_operativo' => 'Windows 10/11',
             'user_agent' => 'Seed Inicial',
         ]);
+
+        // 11. TURNO BODEGUERO Y SOLICITUDES DE REPOSICIÓN BODEGA -> VITRINA
+        TurnoPersonal::create([
+            'user_id' => $bodeguero->id,
+            'tipo_turno' => 'DIURNO_MANANA',
+            'fecha_inicio' => today()->format('Y-m-d'),
+            'fecha_fin' => today()->addDays(5)->format('Y-m-d'),
+            'hora_entrada' => '08:00',
+            'hora_salida' => '17:30',
+            'es_nocturno' => false,
+            'observaciones' => 'Recepción de lotes FEFO y despacho firmado a vitrina',
+        ]);
+
+        $lotesBodegaSeed = Lote::with('medicamento')
+            ->where('stock_bodega', '>=', 10)
+            ->orderBy('fecha_vencimiento', 'asc')
+            ->take(2)
+            ->get();
+
+        if ($lotesBodegaSeed->count() >= 1) {
+            $l1 = $lotesBodegaSeed[0];
+            $firmaDemo = 'FIRMA-BOD-' . strtoupper(substr(hash('sha256', 'BOD-0001|' . $bodeguero->rut), 0, 8));
+            SolicitudBodega::create([
+                'folio' => 'BOD-0001',
+                'vendedor_id' => $vendedor->id,
+                'bodeguero_id' => $bodeguero->id,
+                'medicamento_id' => $l1->medicamento_id,
+                'lote_id' => $l1->id,
+                'cantidad_solicitada' => 10,
+                'cantidad_despachada' => 10,
+                'estado' => 'RECIBIDA_VITRINA',
+                'observacion_vendedor' => 'Reposición matinal de mesón principal Caja #1.',
+                'observacion_bodeguero' => 'Lote verificado conforme a prioridad FEFO y cadena de resguardo.',
+                'firma_digital_bodeguero' => $firmaDemo,
+                'hash_integridad' => hash('sha256', "BOD-0001|{$l1->numero_lote}|10|{$bodeguero->rut}"),
+                'despachada_at' => now()->subHours(3),
+                'recibida_vitrina_at' => now()->subHours(2),
+            ]);
+
+            AuditoriaSistema::create([
+                'user_id' => $bodeguero->id,
+                'usuario_nombre' => $bodeguero->name,
+                'usuario_rol' => $bodeguero->rol,
+                'accion' => 'DESPACHO_BODEGA_FIRMADO',
+                'modulo' => 'Bodega FEFO',
+                'detalle' => "Firmó despacho BOD-0001 ({$firmaDemo}): 10 u. de " . ($l1->medicamento->nombre_comercial ?? 'Producto') . " (Lote {$l1->numero_lote}) hacia vitrina.",
+                'ip' => '127.0.0.1',
+                'navegador' => 'Google Chrome',
+                'sistema_operativo' => 'Windows 10/11',
+                'user_agent' => 'Seed Inicial',
+            ]);
+        }
+
+        if ($lotesBodegaSeed->count() >= 2) {
+            $l2 = $lotesBodegaSeed[1];
+            SolicitudBodega::create([
+                'folio' => 'BOD-0002',
+                'vendedor_id' => $vendedor->id,
+                'bodeguero_id' => null,
+                'medicamento_id' => $l2->medicamento_id,
+                'lote_id' => $l2->id,
+                'cantidad_solicitada' => 12,
+                'cantidad_despachada' => 0,
+                'estado' => 'PENDIENTE_BODEGA',
+                'observacion_vendedor' => 'Solicitud urgente de reposición para vitrina de alta rotación.',
+            ]);
+        }
     }
 }

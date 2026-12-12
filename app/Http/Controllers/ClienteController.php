@@ -13,6 +13,13 @@ class ClienteController extends Controller
 {
     public function index(Request $request)
     {
+        if (auth()->check() && auth()->user()->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El padrón de clientes corresponde a Caja POS, Dirección Técnica y Administración.'
+            );
+        }
+
         $q = trim((string) $request->query('q', ''));
         $clientesQuery = Cliente::with('convenio')->orderBy('nombre_completo');
 
@@ -35,6 +42,13 @@ class ClienteController extends Controller
 
     public function store(Request $request)
     {
+        if (auth()->check() && auth()->user()->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El rol Bodeguero no registra clientes.'
+            );
+        }
+
         $validated = $request->validate([
             'rut' => 'required|string|max:20',
             'nombre_completo' => 'required|string|max:150',

@@ -82,6 +82,7 @@ class AuthController extends Controller
 
         return match ($user->rol) {
             'qf' => redirect()->route('visacion.index')->with('success', "Bienvenido(a) D.T. {$user->name} (Químico Farmacéutico)."),
+            'bodeguero' => redirect()->route('bodega.index')->with('success', "Bienvenido(a) {$user->name} (Encargado de Bodega FEFO)."),
             'superadmin' => redirect()->route('admin.personal.index')->with('success', "Bienvenido(a) {$user->name} (Super Administrador)."),
             'admin' => redirect()->route('admin.personal.index')->with('success', "Bienvenido(a) {$user->name} (Administrador General)."),
             default => redirect()->route('pos.index')->with('success', "Turno iniciado en Caja POS: {$user->name}."),
@@ -101,7 +102,8 @@ class AuthController extends Controller
 
         return match ($user->rol) {
             'qf' => redirect()->route('visacion.index'),
-            'admin' => redirect()->route('admin.personal.index'),
+            'bodeguero' => redirect()->route('bodega.index'),
+            'admin', 'superadmin' => redirect()->route('admin.personal.index'),
             default => redirect()->route('pos.index'),
         };
     }

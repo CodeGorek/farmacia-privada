@@ -14,6 +14,7 @@ use App\Models\SolicitudVisacion;
 use App\Models\AuditLog;
 use App\Models\Cliente;
 use App\Models\AuditoriaSistema;
+use App\Models\SolicitudBodega;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -274,6 +275,17 @@ class PosController extends Controller
             ];
         });
 
+        $bodegaPendientes = SolicitudBodega::where('estado', 'PENDIENTE_BODEGA')->count();
+        $bodegaTransito = SolicitudBodega::where('estado', 'DESPACHADA_BODEGA')->count();
+        $ultimasFirmasBodega = SolicitudBodega::with(['vendedor', 'bodeguero', 'medicamento', 'lote'])
+            ->latest('id')
+            ->take(6)
+            ->get();
+
+        $alertasSoc24h = AuditoriaSistema::whereIn('accion', [
+            'LOGIN_FALLIDO', 'LOGIN_BLOQUEADO', 'BLOQUEO_FUERZA_BRUTA_429', 'ACCESO_DENEGADO_RBAC', 'SESION_REVOCADA', 'URL_ALTERADA_404',
+        ])->where('created_at', '>=', now()->subHours(24))->count();
+
         return [
             'totalMedicamentos' => $totalMedicamentos,
             'stockVitrinaTotal' => $stockVitrinaTotal,
@@ -297,6 +309,10 @@ class PosController extends Controller
             'metodosPagoData' => $metodosPagoData,
             'ultimasVentas' => $ultimasVentas,
             'estadoCatalogo' => $estadoCatalogo,
+            'bodegaPendientes' => $bodegaPendientes,
+            'bodegaTransito' => $bodegaTransito,
+            'ultimasFirmasBodega' => $ultimasFirmasBodega,
+            'alertasSoc24h' => $alertasSoc24h,
             'timestamp' => now()->format('H:i:s'),
         ];
     }
@@ -306,6 +322,12 @@ class PosController extends Controller
         if (auth()->check() && auth()->user()->rol === 'vendedor') {
             return redirect()->route('pos.index');
         }
+        if (auth()->check() && auth()->user()->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El Dashboard Ejecutivo BI corresponde a Dirección Técnica y Administración.'
+            );
+        }
 
         $data = $this->buildDashboardPayload();
         return view('dashboard', $data);
@@ -313,11 +335,11 @@ class PosController extends Controller
 
     public function dashboardRealtime()
     {
-        if (auth()->check() && auth()->user()->rol === 'vendedor') {
+        if (auth()->check() && in_array(auth()->user()->rol, ['vendedor', 'bodeguero'], true)) {
             AuditoriaSistema::registrar(
                 'ACCESO_DENEGADO_RBAC',
                 'Dashboard BI',
-                'Intento no autorizado de rol Vendedor para consultar telemetría financiera /dashboard/realtime.'
+                'Intento no autorizado de rol ' . auth()->user()->rol . ' para consultar telemetría financiera /dashboard/realtime.'
             );
             return response()->json(['status' => 'forbidden', 'message' => 'Acceso restringido.'], 403);
         }
@@ -373,6 +395,13 @@ class PosController extends Controller
 
     public function index()
     {
+        if (auth()->check() && auth()->user()->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: La Terminal de Caja POS es exclusiva de Vendedores.'
+            );
+        }
+
         $medicamentos = Medicamento::with([
             'lotes' => function ($q) {
                 $q->where('stock_vitrina', '>', 0)->orderBy('fecha_vencimiento', 'asc');

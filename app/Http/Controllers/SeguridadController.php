@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditoriaSistema;
+use App\Models\BitacoraTemperatura;
+use App\Models\Lote;
+use App\Models\Medicamento;
+use App\Models\SolicitudBodega;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -13,13 +17,144 @@ class SeguridadController extends Controller
     {
         $user = auth()->user();
         if (!$user || !$user->isAdminOrSuper()) {
-            $ruta = $user && $user->rol === 'qf' ? 'visacion.index' : 'pos.index';
+            $ruta = match ($user->rol ?? '') {
+                'qf' => 'visacion.index',
+                'bodeguero' => 'bodega.index',
+                default => 'pos.index',
+            };
             return redirect()->route($ruta)->with(
                 'rbac_warning',
                 'Acceso Restringido: El Dashboard de Ciberseguridad y Respaldos de Base de Datos es exclusivo de Administradores.'
             );
         }
         return null;
+    }
+
+    /**
+     * Feed en tiempo real de alertas de riesgo SOC, alertas FEFO/FIFO, stock crítico y Bodega (Solo Admin / SuperAdmin)
+     */
+    public function alertasJson()
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isAdminOrSuper()) {
+            return response()->json(['status' => 'forbidden'], 403);
+        }
+
+        $alertas = [];
+
+        // 1. Alertas FEFO / Vencimiento próximo (<= 60 días) con enlace directo a descuentos/promociones
+        $lotesFefo = Lote::with('medicamento')
+            ->where('bloqueado_recall_isp', false)
+            ->where(function ($q) {
+                $q->where('stock_vitrina', '>', 0)->orWhere('stock_bodega', '>', 0);
+            })
+            ->whereDate('fecha_vencimiento', '>=', today())
+            ->whereDate('fecha_vencimiento', '<=', now()->addDays(60))
+            ->orderBy('fecha_vencimiento', 'asc')
+            ->take(8)
+            ->get();
+
+        foreach ($lotesFefo as $lote) {
+            $dias = (int) now()->startOfDay()->diffInDays($lote->fecha_vencimiento, false);
+            $esCritico = $dias <= 30;
+            $dctoActual = (float) ($lote->descuento_porcentaje ?? 0);
+            $tienePromo = $dctoActual > 0 || (bool) $lote->promo_2x1;
+            $medNombre = $lote->medicamento->nombre_comercial ?? 'Producto';
+
+            $alertas[] = [
+                'id' => 'fefo-' . $lote->id . '-' . ($tienePromo ? 'promo' : 'sin'),
+                'tipo' => 'FEFO',
+                'severidad' => $esCritico ? 'critica' : 'advertencia',
+                'titulo' => ($esCritico ? 'FEFO Crítico' : 'FEFO Próximo') . " ({$dias}d): {$medNombre}",
+                'mensaje' => "Lote {$lote->numero_lote} vence el {$lote->fecha_vencimiento->format('d/m/Y')} (Vitrina: {$lote->stock_vitrina} u., Bodega: {$lote->stock_bodega} u.). " .
+                    ($tienePromo ? 'Ya posee descuento/promo activa.' : 'Sin descuento activo: aplica liquidación o 2×1.'),
+                'cta_label' => $tienePromo ? 'Ver / Ajustar Promo' : 'Aplicar Descuento / Promo',
+                'cta_url' => route('inventario.index', ['filtro' => 'fefo']) . '#seccion-descuentos-fefo',
+                'hora' => now()->format('H:i'),
+            ];
+        }
+
+        // 2. Riesgos de Ciberseguridad (SOC) en las últimas 24 horas
+        $accionesRiesgo = ['LOGIN_FALLIDO', 'LOGIN_BLOQUEADO', 'BLOQUEO_FUERZA_BRUTA_429', 'ACCESO_DENEGADO_RBAC', 'SESION_REVOCADA', 'URL_ALTERADA_404'];
+        $eventosSoc = AuditoriaSistema::whereIn('accion', $accionesRiesgo)
+            ->where('created_at', '>=', now()->subHours(24))
+            ->latest('id')
+            ->take(5)
+            ->get();
+
+        foreach ($eventosSoc as $ev) {
+            $crit = in_array($ev->accion, ['BLOQUEO_FUERZA_BRUTA_429', 'ACCESO_DENEGADO_RBAC', 'SESION_REVOCADA'], true);
+            $alertas[] = [
+                'id' => 'soc-' . $ev->id,
+                'tipo' => 'SEGURIDAD',
+                'severidad' => $crit ? 'critica' : 'advertencia',
+                'titulo' => "Riesgo SOC: {$ev->accion}",
+                'mensaje' => "{$ev->detalle} (IP: {$ev->ip})",
+                'cta_label' => 'Abrir Radar SOC',
+                'cta_url' => route('admin.seguridad.index'),
+                'hora' => $ev->created_at ? $ev->created_at->format('H:i') : '',
+            ];
+        }
+
+        // 3. Solicitudes de Bodega pendientes de firma o en tránsito
+        $pendBodega = SolicitudBodega::where('estado', 'PENDIENTE_BODEGA')->count();
+        $transitoBodega = SolicitudBodega::where('estado', 'DESPACHADA_BODEGA')->count();
+        if ($pendBodega > 0 || $transitoBodega > 0) {
+            $alertas[] = [
+                'id' => "bodega-{$pendBodega}-{$transitoBodega}",
+                'tipo' => 'BODEGA',
+                'severidad' => $pendBodega > 0 ? 'info' : 'info',
+                'titulo' => "Flujo de Bodega: {$pendBodega} pendiente(s) · {$transitoBodega} en tránsito",
+                'mensaje' => 'Revisa solicitudes de reposición enviadas por vendedores y firmas digitales del bodeguero.',
+                'cta_label' => 'Ver Control Bodega',
+                'cta_url' => route('bodega.index'),
+                'hora' => now()->format('H:i'),
+            ];
+        }
+
+        // 4. Stock bajo mínimo en vitrina
+        $medsBajoStock = Medicamento::with('lotes')->get()->filter(function ($m) {
+            $vitrina = (int) $m->lotes->where('bloqueado_recall_isp', false)->sum('stock_vitrina');
+            return $vitrina < (int) $m->stock_minimo;
+        })->take(3);
+
+        foreach ($medsBajoStock as $m) {
+            $vitrina = (int) $m->lotes->where('bloqueado_recall_isp', false)->sum('stock_vitrina');
+            $alertas[] = [
+                'id' => 'stock-' . $m->id . '-' . $vitrina,
+                'tipo' => 'STOCK',
+                'severidad' => 'advertencia',
+                'titulo' => "Stock Bajo en Vitrina: {$m->nombre_comercial}",
+                'mensaje' => "Quedan {$vitrina} u. en vitrina (mínimo configurado: {$m->stock_minimo} u.).",
+                'cta_label' => 'Revisar Inventario',
+                'cta_url' => route('inventario.index', ['q' => $m->codigo_barra]) . '#seccion-descuentos-fefo',
+                'hora' => now()->format('H:i'),
+            ];
+        }
+
+        // 5. Alerta Cadena de Frío DS 466 no conforme
+        $tempNoConforme = BitacoraTemperatura::where('conforme_isp', false)->latest('id')->first();
+        if ($tempNoConforme && $tempNoConforme->created_at && $tempNoConforme->created_at->gte(now()->subHours(24))) {
+            $alertas[] = [
+                'id' => 'temp-' . $tempNoConforme->id,
+                'tipo' => 'SANITARIO',
+                'severidad' => 'critica',
+                'titulo' => 'Alerta Cadena de Frío DS 466',
+                'mensaje' => "Registro fuera de rango ISP: Refrigerador {$tempNoConforme->temp_refrigerador}°C / Sala {$tempNoConforme->temp_sala}°C.",
+                'cta_label' => 'Ir a Bitácora DS 466',
+                'cta_url' => route('operaciones.index'),
+                'hora' => $tempNoConforme->created_at->format('H:i'),
+            ];
+        }
+
+        return response()->json([
+            'status' => 'ok',
+            'total' => count($alertas),
+            'criticas' => count(array_filter($alertas, fn($a) => $a['severidad'] === 'critica')),
+            'fefo_count' => $lotesFefo->count(),
+            'alertas' => $alertas,
+            'timestamp' => now()->format('H:i:s'),
+        ]);
     }
 
     public function index()

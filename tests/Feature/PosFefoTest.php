@@ -27,22 +27,22 @@ class PosFefoTest extends TestCase
             'stock_minimo' => 10,
         ]);
 
-        // Lote con vencimiento lejano (2028)
+        // Lote con vencimiento lejano (+18 meses)
         $loteLejano = Lote::create([
             'medicamento_id' => $medicamento->id,
             'numero_lote' => 'LOTE-2028',
-            'fecha_elaboracion' => '2025-01-01',
-            'fecha_vencimiento' => '2028-05-01',
+            'fecha_elaboracion' => now()->subMonths(6)->format('Y-m-d'),
+            'fecha_vencimiento' => now()->addMonths(18)->format('Y-m-d'),
             'stock_vitrina' => 10,
             'stock_bodega' => 20,
         ]);
 
-        // Lote con vencimiento más próximo (2026) -> Debe descontarse primero
+        // Lote con vencimiento más próximo (+2 meses) -> Debe descontarse primero
         $loteProximo = Lote::create([
             'medicamento_id' => $medicamento->id,
             'numero_lote' => 'LOTE-2026',
-            'fecha_elaboracion' => '2025-01-01',
-            'fecha_vencimiento' => '2026-12-01',
+            'fecha_elaboracion' => now()->subMonths(6)->format('Y-m-d'),
+            'fecha_vencimiento' => now()->addMonths(2)->format('Y-m-d'),
             'stock_vitrina' => 5,
             'stock_bodega' => 0,
         ]);
