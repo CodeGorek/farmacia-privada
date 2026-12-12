@@ -15,7 +15,7 @@
                             CONTROL GERENCIAL DE BODEGA Y TRAZABILIDAD DE FIRMAS
                         @endif
                     </span>
-                    <span class="badge bg-white bg-opacity-15 text-white px-3 py-1 rounded-pill d-inline-flex align-items-center gap-2">
+                    <span class="badge text-white px-3 py-1 rounded-pill d-inline-flex align-items-center gap-2 border border-white border-opacity-25" style="background: rgba(255, 255, 255, 0.14);">
                         <span class="scanner-dot" style="background: #34D399;"></span>
                         Escuchando solicitudes de Vendedores en vivo (4s)
                     </span>
