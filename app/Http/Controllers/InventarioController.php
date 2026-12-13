@@ -9,6 +9,7 @@ use App\Models\LibroControlado;
 use App\Models\AuditoriaSistema;
 use App\Models\CategoriaProducto;
 use App\Models\SolicitudBodega;
+use App\Support\ExcelWorkbookBuilder;
 use Illuminate\Support\Facades\DB;
 
 class InventarioController extends Controller
@@ -436,5 +437,239 @@ class InventarioController extends Controller
         $copias = max(1, min(30, (int) $request->query('copias', 1)));
 
         return view('inventario.etiqueta_50x30', compact('medicamento', 'lote', 'copias'));
+    }
+
+    /**
+     * Exportar Inventario Maestro, Matriz de Lotes FEFO y Libro de Controlados ISP en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        $user = auth()->user();
+        if (!$user || !in_array($user->rol, ['superadmin', 'admin', 'qf', 'bodeguero'], true)) {
+            AuditoriaSistema::registrar(
+                'ACCESO_DENEGADO_RBAC',
+                'Inventario FEFO',
+                'Intento no autorizado de exportar maestro de inventario (.xlsx) por rol: ' . ($user->rol ?? 'invitado')
+            );
+            return redirect()->route('inventario.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: La exportación maestra de inventario y costos corresponde a Bodega, Dirección Técnica y Administración.'
+            );
+        }
+
+        $lotes = Lote::with('medicamento')->orderBy('fecha_vencimiento', 'asc')->get();
+        $medicamentos = Medicamento::with('lotes')->orderBy('nombre_comercial')->get();
+        $controlados = LibroControlado::with(['medicamento', 'lote', 'venta'])->latest()->get();
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Inventario FEFO',
+            'Exportó libro maestro de Inventario, Lotes FEFO y Controlados ISP en Excel (.xlsx).'
+        );
+
+        $wb = new ExcelWorkbookBuilder('Inventario Maestro y Matriz FEFO — PharmaCore ERP');
+
+        // Hoja 1: Matriz Lotes FEFO
+        $loteRows = [];
+        $totVit = 0;
+        $totBod = 0;
+        $totValVenta = 0.0;
+        $criticos = 0;
+
+        foreach ($lotes as $l) {
+            $dias = (int) now()->startOfDay()->diffInDays($l->fecha_vencimiento, false);
+            $u = (int) $l->stock_vitrina + (int) $l->stock_bodega;
+            $pv = (float) ($l->medicamento->precio_unitario ?? 0);
+            $valPv = $u * $pv;
+
+            $totVit += (int) $l->stock_vitrina;
+            $totBod += (int) $l->stock_bodega;
+            $totValVenta += $valPv;
+
+            if ($l->bloqueado_recall_isp) {
+                $badge = ExcelWorkbookBuilder::badge('RECALL ISP', 'danger');
+                $criticos++;
+            } elseif ($dias < 0) {
+                $badge = ExcelWorkbookBuilder::badge('VENCIDO', 'danger');
+                $criticos++;
+            } elseif ($dias <= 30) {
+                $badge = ExcelWorkbookBuilder::badge('CRÍTICO ≤30d', 'danger');
+                $criticos++;
+            } elseif ($dias <= 90) {
+                $badge = ExcelWorkbookBuilder::badge('PRÓXIMO ≤90d', 'warning');
+            } else {
+                $badge = ExcelWorkbookBuilder::badge('ÓPTIMO', 'success');
+            }
+
+            $promo = [];
+            if ((int) $l->descuento_porcentaje > 0) {
+                $promo[] = '-' . (int) $l->descuento_porcentaje . '% (' . ($l->motivo_descuento ?: 'FEFO') . ')';
+            }
+            if ($l->promo_2x1) {
+                $promo[] = '2×1 Activo';
+            }
+
+            $loteRows[] = [
+                ExcelWorkbookBuilder::code($l->numero_lote),
+                ExcelWorkbookBuilder::code($l->medicamento->codigo_barra ?? ''),
+                ['value' => $l->medicamento->nombre_comercial ?? 'Producto', 'type' => 'bold'],
+                $l->medicamento->es_medicamento ? ($l->medicamento->principio_activo ?? '—') : ($l->medicamento->categoria_producto ?? 'Retail'),
+                $l->medicamento->laboratorio ?? '—',
+                ExcelWorkbookBuilder::code($l->fecha_vencimiento->format('d/m/Y')),
+                ExcelWorkbookBuilder::integer($dias),
+                $badge,
+                empty($promo) ? 'Tarifa Normal' : implode(' | ', $promo),
+                ExcelWorkbookBuilder::integer($l->stock_vitrina),
+                ExcelWorkbookBuilder::integer($l->stock_bodega),
+                ExcelWorkbookBuilder::integer($u, null, true),
+                ExcelWorkbookBuilder::currency($pv),
+                ExcelWorkbookBuilder::currency($valPv, null, true),
+            ];
+        }
+
+        $wb->addCorporateSheet('1. Matriz Lotes FEFO', [
+            'title'    => 'MATRIZ DE LOTES FEFO, CONTROL DE CADUCIDAD Y CAMPAÑAS COMERCIALES',
+            'subtitle' => 'Control Sanitario DS 466 MINSAL • Trazabilidad por Lote, Semáforo de Vencimiento y Stock Vitrina vs Bodega',
+            'kpis'     => [
+                ['label' => 'Total Lotes Activos', 'value' => count($loteRows), 'type' => 'integer'],
+                ['label' => 'Unidades en Vitrina', 'value' => $totVit, 'type' => 'integer'],
+                ['label' => 'Unidades en Bodega', 'value' => $totBod, 'type' => 'integer'],
+                ['label' => 'Valorización Total PVP', 'value' => $totValVenta, 'type' => 'currency'],
+            ],
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'N° Lote', 'align' => 'center'],
+                        ['label' => 'Código EAN-13', 'align' => 'center'],
+                        'Nombre Comercial',
+                        'DCI / Categoría',
+                        'Laboratorio / Marca',
+                        ['label' => 'Vencimiento', 'align' => 'center'],
+                        ['label' => 'Días Rest.', 'align' => 'right'],
+                        ['label' => 'Estado FEFO', 'align' => 'center'],
+                        'Promoción / Descuento',
+                        ['label' => 'Vitrina', 'align' => 'right'],
+                        ['label' => 'Bodega', 'align' => 'right'],
+                        ['label' => 'Total u.', 'align' => 'right'],
+                        ['label' => 'Precio Unit.', 'align' => 'right'],
+                        ['label' => 'Valorizado PVP', 'align' => 'right'],
+                    ],
+                    'rows'    => $loteRows,
+                    'totals'  => [
+                        'TOTAL GENERAL',
+                        $criticos . ' críticos/recall',
+                        count($loteRows) . ' lotes',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        ['value' => $totVit, 'type' => 'integer'],
+                        ['value' => $totBod, 'type' => 'integer'],
+                        ['value' => $totVit + $totBod, 'type' => 'integer'],
+                        '',
+                        ['value' => $totValVenta, 'type' => 'currency'],
+                    ],
+                ],
+            ],
+        ]);
+
+        // Hoja 2: Catálogo Maestro de SKUs
+        $catRows = [];
+        foreach ($medicamentos as $med) {
+            $stkVit = (int) $med->lotes->sum('stock_vitrina');
+            $stkBod = (int) $med->lotes->sum('stock_bodega');
+            $stkTot = $stkVit + $stkBod;
+            $min = (int) ($med->stock_minimo ?? 10);
+
+            $condicion = $med->es_controlado
+                ? ExcelWorkbookBuilder::badge('CONTROLADO ISP', 'danger')
+                : ($med->requiere_receta ? ExcelWorkbookBuilder::badge('BAJO RECETA', 'warning') : ExcelWorkbookBuilder::badge('VENTA DIRECTA', 'success'));
+
+            $alertaStock = $stkTot <= 0
+                ? ExcelWorkbookBuilder::badge('SIN STOCK', 'danger')
+                : ($stkTot <= $min ? ExcelWorkbookBuilder::badge('BAJO MÍNIMO', 'warning') : ExcelWorkbookBuilder::badge('ABASTECIDO', 'success'));
+
+            $catRows[] = [
+                ExcelWorkbookBuilder::code($med->codigo_barra),
+                ['value' => $med->nombre_comercial, 'type' => 'bold'],
+                $med->es_medicamento ? 'Medicamento' : 'Retail / Salud',
+                $med->es_medicamento ? ($med->principio_activo ?? '—') : ($med->categoria_producto ?? 'General'),
+                $med->laboratorio ?? '—',
+                $condicion,
+                ExcelWorkbookBuilder::integer($min),
+                ExcelWorkbookBuilder::integer($stkVit),
+                ExcelWorkbookBuilder::integer($stkBod),
+                ExcelWorkbookBuilder::integer($stkTot, null, true),
+                $alertaStock,
+                ExcelWorkbookBuilder::currency($med->precio_unitario),
+            ];
+        }
+
+        $wb->addCorporateSheet('2. Catalogo Productos', [
+            'title'    => 'CATÁLOGO MAESTRO DE MEDICAMENTOS Y PRODUCTOS DE SALUD / RETAIL',
+            'subtitle' => 'Clasificación Sanitaria • Condición de Venta • Alertas de Stock Crítico Mínimo y Precios Vigentes',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Código EAN-13', 'align' => 'center'],
+                        'Producto / Medicamento',
+                        'Tipo Catálogo',
+                        'Principio Activo / Categoría',
+                        'Laboratorio / Marca',
+                        ['label' => 'Condición Venta', 'align' => 'center'],
+                        ['label' => 'Stock Mín.', 'align' => 'right'],
+                        ['label' => 'Vitrina', 'align' => 'right'],
+                        ['label' => 'Bodega', 'align' => 'right'],
+                        ['label' => 'Stock Total', 'align' => 'right'],
+                        ['label' => 'Nivel Abastecimiento', 'align' => 'center'],
+                        ['label' => 'Precio PVP', 'align' => 'right'],
+                    ],
+                    'rows'    => $catRows,
+                ],
+            ],
+        ]);
+
+        // Hoja 3: Libro Oficial de Controlados ISP (DS 404 / DS 405)
+        $ctrlRows = [];
+        foreach ($controlados as $c) {
+            $ctrlRows[] = [
+                ExcelWorkbookBuilder::code($c->created_at ? $c->created_at->format('d/m/Y H:i') : ''),
+                ['value' => $c->medicamento->nombre_comercial ?? 'Psicotrópico', 'type' => 'bold'],
+                ExcelWorkbookBuilder::code($c->lote->numero_lote ?? '—'),
+                ExcelWorkbookBuilder::code($c->numero_receta),
+                ExcelWorkbookBuilder::badge($c->tipo_receta ?: 'RETENIDA', 'danger'),
+                ExcelWorkbookBuilder::code($c->rut_paciente),
+                $c->nombre_paciente,
+                ExcelWorkbookBuilder::code($c->rut_medico),
+                ExcelWorkbookBuilder::integer($c->cantidad_dispensada, null, true),
+                ExcelWorkbookBuilder::code($c->venta->folio_boleta_sii ?? '—'),
+            ];
+        }
+
+        $wb->addCorporateSheet('3. Libro Controlados ISP', [
+            'title'    => 'LIBRO OFICIAL DE PSICOTRÓPICOS Y ESTUPEFACIENTES (DS 404 / DS 405 MINSAL)',
+            'subtitle' => 'Registro Sanitario Inmutable Fiscalizable por Instituto de Salud Pública (ISP) y SEREMI de Salud',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Fecha / Hora', 'align' => 'center'],
+                        'Medicamento Controlado',
+                        ['label' => 'Lote', 'align' => 'center'],
+                        ['label' => 'Folio Receta', 'align' => 'center'],
+                        ['label' => 'Tipo Receta', 'align' => 'center'],
+                        ['label' => 'RUT Paciente', 'align' => 'center'],
+                        'Nombre Paciente',
+                        ['label' => 'RUT Médico', 'align' => 'center'],
+                        ['label' => 'Cant. Dispensada', 'align' => 'right'],
+                        ['label' => 'Boleta SII', 'align' => 'center'],
+                    ],
+                    'rows'    => $ctrlRows,
+                ],
+            ],
+        ]);
+
+        return $wb->download('Inventario_FEFO_PharmaCore_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

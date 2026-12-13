@@ -32,10 +32,13 @@
                 </p>
             </div>
             <div class="col-lg-4 text-lg-end">
-                <div class="d-inline-flex flex-column align-items-lg-end gap-2">
-                    <div class="px-4 py-2 rounded-4 border border-white border-opacity-20" style="background: rgba(15, 23, 42, 0.45);">
-                        <div class="small text-white-50 text-uppercase fw-bold" style="font-size: 0.7rem;">Solicitudes Pendientes</div>
-                        <div class="fs-2 fw-extrabold font-mono text-warning lh-1" id="bodegaPendientesHero">{{ $pendientes->count() }}</div>
+                <div class="d-inline-flex flex-wrap justify-content-lg-end align-items-center gap-2">
+                    <a href="{{ route('bodega.exportar-excel') }}" class="btn btn-excel-pro rounded-pill px-4 py-2">
+                        <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar Bodega (.xlsx)
+                    </a>
+                    <div class="px-3 py-2 rounded-4 border border-white border-opacity-20 text-center" style="background: rgba(15, 23, 42, 0.45);">
+                        <div class="small text-white-50 text-uppercase fw-bold" style="font-size: 0.68rem;">Pendientes</div>
+                        <div class="fs-3 fw-extrabold font-mono text-warning lh-1" id="bodegaPendientesHero">{{ $pendientes->count() }}</div>
                     </div>
                 </div>
             </div>

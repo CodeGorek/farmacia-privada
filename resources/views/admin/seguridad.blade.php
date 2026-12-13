@@ -15,6 +15,9 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('admin.personal.exportar-excel') }}" class="btn btn-excel-pro px-4 py-2 rounded-pill">
+                <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar Auditoría (.xlsx)
+            </a>
             <form action="{{ route('admin.seguridad.backup') }}" method="POST" class="m-0">
                 @csrf
                 <button type="submit" class="btn btn-verde-medico fw-bold px-4 py-2 rounded-pill">

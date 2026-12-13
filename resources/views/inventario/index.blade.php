@@ -1,16 +1,57 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $esVendedorInv = auth()->check() && auth()->user()->rol === 'vendedor';
+    $lotesRiesgoInv = $lotes->filter(fn($l) => !$l->bloqueado_recall_isp && now()->startOfDay()->diffInDays($l->fecha_vencimiento, false) <= 90)->count();
+@endphp
 <div class="container-fluid px-0">
-    <!-- Encabezado -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-        <div>
-            <h2 class="fw-extrabold mb-1"><i class="bi bi-boxes text-primary me-2"></i>Gestión de Inventario, Bodega FEFO y Productos</h2>
-            <p class="text-muted mb-0">Alta de medicamentos, sección aparte de productos no farmacéuticos, búsqueda en bodega, etiquetas 50×30 mm y traspaso Bodega → Vitrina.</p>
+    <!-- Hero Banner Corporativo de Inventario, Bodega FEFO y Catálogo -->
+    <div class="p-4 mb-4 rounded-4 text-white position-relative overflow-hidden"
+         style="background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 52%, #047857 100%); box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.35);">
+        <div class="row align-items-center g-3">
+            <div class="col-lg-8">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-warning text-dark fw-bold px-3 py-1 rounded-pill">
+                        <i class="bi bi-boxes me-1"></i>{{ $esVendedorInv ? 'CONSULTA DE STOCK SALA & SOLICITUDES A BODEGA' : 'LOGÍSTICA FARMACÉUTICA • MATRIZ FEFO DS 466' }}
+                    </span>
+                    <span class="badge text-white px-3 py-1 rounded-pill border border-white border-opacity-25 small" style="background: rgba(255, 255, 255, 0.14);">
+                        <i class="bi bi-upc-scan me-1 text-info"></i>Protección anti-Enter de pistola láser activa
+                    </span>
+                </div>
+                <h2 class="fw-extrabold mb-1">
+                    {{ $esVendedorInv ? 'Consulta de Stock FEFO y Reposición a Vitrina' : 'Gestión de Inventario, Bodega FEFO, Descuentos y Etiquetas' }}
+                </h2>
+                <p class="mb-0 text-white-50 small">
+                    @if($esVendedorInv)
+                        Consulta disponibilidad por lote FEFO, solicita reposición al Encargado de Bodega y confirma el ingreso de despachos firmados a Vitrina.
+                    @else
+                        Catálogo farmacéutico y retail, recepción de lotes con trazabilidad FEFO, campañas de liquidación por caducidad, etiquetas térmicas 50×30 mm y Libro ISP.
+                    @endif
+                </p>
+            </div>
+            <div class="col-lg-4 text-lg-end">
+                <div class="d-flex flex-wrap justify-content-lg-end align-items-center gap-2">
+                    @if(!$esVendedorInv)
+                        <a href="{{ route('inventario.exportar-excel') }}" class="btn btn-excel-pro rounded-pill px-4 py-2">
+                            <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar Inventario (.xlsx)
+                        </a>
+                    @endif
+                    @if(auth()->check() && in_array(auth()->user()->rol, ['bodeguero', 'admin', 'superadmin'], true))
+                        <a href="{{ route('bodega.index') }}" class="btn btn-outline-light fw-bold rounded-pill px-3 py-2">
+                            <i class="bi bi-box-seam me-1"></i>Firmas Bodega
+                        </a>
+                    @endif
+                </div>
+                <div class="d-flex flex-wrap justify-content-lg-end gap-2 mt-2 small font-mono text-white-50">
+                    <span><strong class="text-white">{{ $soloMedicamentos->count() }}</strong> Fármacos</span>
+                    <span>•</span>
+                    <span><strong class="text-white">{{ $productosNoMed->count() }}</strong> Retail</span>
+                    <span>•</span>
+                    <span><strong class="text-warning">{{ $lotesRiesgoInv }}</strong> Lotes ≤90d</span>
+                </div>
+            </div>
         </div>
-        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill text-wrap text-start">
-            <i class="bi bi-upc-scan me-1"></i>Campos protegidos contra envío prematuro por Enter del lector
-        </span>
     </div>
 
     @if(session('success'))

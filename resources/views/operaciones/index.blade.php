@@ -33,6 +33,11 @@
                 </p>
             @endif
         </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{{ route('operaciones.exportar-excel') }}" class="btn btn-excel-pro rounded-pill px-4 py-2 text-nowrap">
+                <i class="bi bi-file-earmark-excel-fill me-1"></i>{{ $esVendedor ? 'Exportar Mi Caja Z (.xlsx)' : 'Exportar Operaciones (.xlsx)' }}
+            </a>
+        </div>
     </div>
 
     @if(session('success') && !$vinoDeTabAbajo)
@@ -639,11 +644,14 @@
                                         </td>
                                         <td class="text-end fw-bold font-mono">${{ number_format($oc->total_neto, 0, ',', '.') }}</td>
                                         <td class="text-end text-nowrap">
-                                            <a href="{{ route('operaciones.oc.csv-individual', $oc) }}" class="btn btn-sm btn-outline-success fw-semibold me-1" title="Descargar CSV de esta OC para importar al inventario">
+                                            <a href="{{ route('operaciones.oc.excel', $oc) }}" class="btn btn-sm btn-excel-pro rounded-pill px-2.5 me-1" title="Descargar Orden de Compra en Excel Corporativo (.xlsx)">
+                                                <i class="bi bi-file-earmark-excel-fill me-1"></i>Excel
+                                            </a>
+                                            <a href="{{ route('operaciones.oc.csv-individual', $oc) }}" class="btn btn-sm btn-outline-success fw-semibold me-1" title="Descargar plantilla CSV de esta OC para importar recepción">
                                                 <i class="bi bi-filetype-csv me-1"></i>CSV
                                             </a>
                                             <a href="{{ route('operaciones.oc.pdf', $oc) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-semibold">
-                                                <i class="bi bi-file-earmark-pdf-fill me-1"></i>Ver PDF
+                                                <i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF
                                             </a>
                                         </td>
                                     </tr>

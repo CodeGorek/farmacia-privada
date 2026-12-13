@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\TurnoPersonal;
 use App\Models\AusenciaReemplazo;
 use App\Models\AuditoriaSistema;
+use App\Support\ExcelWorkbookBuilder;
 use App\Support\RutChileno;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -301,5 +302,184 @@ class AdminPersonalController extends Controller
 
         return redirect()->route('admin.personal.index', ['seccion' => 'licencias'])
             ->with('success', 'Ausencia / Licencia y asignación de reemplazo registrados con éxito.');
+    }
+
+    /**
+     * Exportar Libro Corporativo RRHH, Turnos, Licencias y Auditoría SOC en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        if ($redirect = $this->verificarSoloAdmin()) {
+            return $redirect;
+        }
+
+        $usuarios = User::orderBy('rol')->orderBy('name')->get();
+        $turnos = TurnoPersonal::with('user')->orderBy('fecha_inicio', 'desc')->get();
+        $ausencias = AusenciaReemplazo::with(['titular', 'reemplazante'])->orderBy('fecha_inicio', 'desc')->get();
+        $auditorias = AuditoriaSistema::latest('id')->take(250)->get();
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Administración / SOC',
+            'Exportó libro corporativo de RRHH, Turnos, Licencias y Auditoría SOC en Excel (.xlsx).'
+        );
+
+        $wb = new ExcelWorkbookBuilder('RRHH, Turnos y Auditoría SOC — PharmaCore ERP');
+
+        // Hoja 1: Nómina de Personal
+        $userRows = [];
+        foreach ($usuarios as $u) {
+            $rolBadge = match ($u->rol) {
+                'superadmin' => ExcelWorkbookBuilder::badge('SUPER ADMIN', 'danger'),
+                'admin'      => ExcelWorkbookBuilder::badge('ADMINISTRADOR', 'warning'),
+                'qf'         => ExcelWorkbookBuilder::badge('Q.F. DIRECTOR TÉCNICO', 'success'),
+                'bodeguero'  => ExcelWorkbookBuilder::badge('BODEGUERO FEFO', 'info'),
+                default      => ExcelWorkbookBuilder::badge('VENDEDOR POS', 'info'),
+            };
+            $userRows[] = [
+                ExcelWorkbookBuilder::code($u->rut ?: '—'),
+                ['value' => $u->name, 'type' => 'bold'],
+                $u->email,
+                $rolBadge,
+                ExcelWorkbookBuilder::code($u->registro_isp ?: 'N/A'),
+                $u->telefono ?: '—',
+                $u->jornada_laboral ?: 'Jornada Completa',
+                $u->activo ? ExcelWorkbookBuilder::badge('ACTIVO', 'success') : ExcelWorkbookBuilder::badge('SUSPENDIDO', 'danger'),
+            ];
+        }
+
+        $wb->addCorporateSheet('1. Nomina Personal', [
+            'title'    => 'NÓMINA OFICIAL DE PERSONAL FARMACÉUTICO Y CONTROL DE ACCESOS RBAC',
+            'subtitle' => 'Dotación DS 466 MINSAL • Registros Individuales ISP / SIS • Segregación de Roles y Estado de Cuentas',
+            'kpis'     => [
+                ['label' => 'Dotación Total', 'value' => $usuarios->count(), 'type' => 'integer'],
+                ['label' => 'Cuentas Activas', 'value' => $usuarios->where('activo', true)->count(), 'type' => 'integer'],
+                ['label' => 'Turnos Programados', 'value' => $turnos->count(), 'type' => 'integer'],
+                ['label' => 'Eventos Auditados SOC', 'value' => $auditorias->count(), 'type' => 'integer'],
+            ],
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'RUT Funcionario', 'align' => 'center'],
+                        'Nombre Completo',
+                        'Correo Institucional',
+                        ['label' => 'Rol RBAC', 'align' => 'center'],
+                        ['label' => 'Registro ISP / SIS', 'align' => 'center'],
+                        'Teléfono',
+                        'Jornada Asignada',
+                        ['label' => 'Estado Cuenta', 'align' => 'center'],
+                    ],
+                    'rows'    => $userRows,
+                ],
+            ],
+        ]);
+
+        // Hoja 2: Turnos y Guardias
+        $turnoRows = [];
+        foreach ($turnos as $t) {
+            $turnoRows[] = [
+                ['value' => $t->user->name ?? 'Funcionario', 'type' => 'bold'],
+                ExcelWorkbookBuilder::code(strtoupper($t->user->rol ?? '')),
+                ExcelWorkbookBuilder::badge(str_replace('_', ' ', $t->tipo_turno), $t->es_guardia_nocturna ? 'warning' : 'info'),
+                ExcelWorkbookBuilder::code('CAJA #' . ($t->numero_caja ?? 1)),
+                ExcelWorkbookBuilder::code((string) $t->fecha_inicio),
+                ExcelWorkbookBuilder::code((string) $t->fecha_fin),
+                ExcelWorkbookBuilder::code($t->hora_entrada . ' - ' . $t->hora_salida),
+                $t->es_guardia_nocturna ? ExcelWorkbookBuilder::badge('GUARDIA SEREMI 24H', 'warning') : ExcelWorkbookBuilder::badge('TURNO REGULAR', 'success'),
+                $t->observaciones ?: '—',
+            ];
+        }
+
+        $wb->addCorporateSheet('2. Turnos y Guardias', [
+            'title'    => 'PLANIFICACIÓN DE TURNOS ROTATIVOS, CAJAS POS Y GUARDIAS SEREMI 24/7',
+            'subtitle' => 'Asignación de Terminales de Caja #1 a #4 y Cobertura de Dirección Técnica Q.F.',
+            'tables'   => [
+                [
+                    'headers' => [
+                        'Funcionario',
+                        ['label' => 'Rol', 'align' => 'center'],
+                        ['label' => 'Modalidad Turno', 'align' => 'center'],
+                        ['label' => 'Caja Asignada', 'align' => 'center'],
+                        ['label' => 'Fecha Inicio', 'align' => 'center'],
+                        ['label' => 'Fecha Término', 'align' => 'center'],
+                        ['label' => 'Horario', 'align' => 'center'],
+                        ['label' => 'Régimen Guardia', 'align' => 'center'],
+                        'Observaciones',
+                    ],
+                    'rows'    => $turnoRows,
+                ],
+            ],
+        ]);
+
+        // Hoja 3: Licencias y Reemplazos
+        $ausRows = [];
+        foreach ($ausencias as $a) {
+            $ausRows[] = [
+                ['value' => $a->titular->name ?? 'Titular', 'type' => 'bold'],
+                ExcelWorkbookBuilder::badge(str_replace('_', ' ', $a->tipo), 'warning'),
+                ExcelWorkbookBuilder::code((string) $a->fecha_inicio),
+                ExcelWorkbookBuilder::code((string) $a->fecha_fin),
+                $a->reemplazante->name ?? 'Sin reemplazo asignado',
+                $a->motivo_folio ?: '—',
+                ExcelWorkbookBuilder::badge($a->estado ?: 'VIGENTE', 'success'),
+            ];
+        }
+
+        $wb->addCorporateSheet('3. Licencias y Reemplazos', [
+            'title'    => 'CONTROL DE LICENCIAS MÉDICAS, VACACIONES Y CONTINUIDAD OPERATIVA',
+            'subtitle' => 'Trazabilidad de Subrogancia Sanitaria y Reemplazos de Personal',
+            'tables'   => [
+                [
+                    'headers' => [
+                        'Funcionario Titular',
+                        ['label' => 'Tipo Ausencia', 'align' => 'center'],
+                        ['label' => 'Desde', 'align' => 'center'],
+                        ['label' => 'Hasta', 'align' => 'center'],
+                        'Reemplazante Designado',
+                        'Folio Licencia / Motivo',
+                        ['label' => 'Estado', 'align' => 'center'],
+                    ],
+                    'rows'    => $ausRows,
+                ],
+            ],
+        ]);
+
+        // Hoja 4: Bitácora de Auditoría SOC
+        $audRows = [];
+        foreach ($auditorias as $ev) {
+            $esRiesgo = in_array($ev->accion, ['LOGIN_FALLIDO', 'LOGIN_BLOQUEADO', 'URL_ALTERADA_404', 'ACCESO_DENEGADO_RBAC'], true);
+            $audRows[] = [
+                ExcelWorkbookBuilder::code($ev->created_at ? $ev->created_at->format('d/m/Y H:i:s') : ''),
+                $ev->usuario_nombre ?: 'Anónimo',
+                ExcelWorkbookBuilder::code(strtoupper($ev->usuario_rol ?? 'N/A')),
+                ExcelWorkbookBuilder::badge($ev->accion, $esRiesgo ? 'danger' : 'info'),
+                $ev->modulo,
+                $ev->detalle,
+                ExcelWorkbookBuilder::code($ev->ip ?: '127.0.0.1'),
+                trim(($ev->tipo_dispositivo ?? '') . ' / ' . ($ev->navegador ?? '') . ' / ' . ($ev->sistema_operativo ?? ''), ' /'),
+            ];
+        }
+
+        $wb->addCorporateSheet('4. Auditoria y SOC', [
+            'title'    => 'BITÁCORA FORENSE INMUTABLE DE AUDITORÍA Y SEGURIDAD SOC (OWASP)',
+            'subtitle' => 'Registro de Accesos, Operaciones Críticas, Bloqueos Anti-IDOR y Telemetría de Dispositivos',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Fecha / Hora Exacta', 'align' => 'center'],
+                        'Usuario',
+                        ['label' => 'Rol', 'align' => 'center'],
+                        ['label' => 'Evento / Acción', 'align' => 'center'],
+                        'Módulo',
+                        'Detalle Técnico del Evento',
+                        ['label' => 'Dirección IP', 'align' => 'center'],
+                        'Huella de Dispositivo / Navegador / SO',
+                    ],
+                    'rows'    => $audRows,
+                ],
+            ],
+        ]);
+
+        return $wb->download('RRHH_Turnos_Auditoria_SOC_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

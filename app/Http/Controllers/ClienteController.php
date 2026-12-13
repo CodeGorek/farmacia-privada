@@ -6,6 +6,7 @@ use App\Models\Cliente;
 use App\Models\Convenio;
 use App\Models\AfiliadoConvenio;
 use App\Models\AuditoriaSistema;
+use App\Support\ExcelWorkbookBuilder;
 use App\Support\RutChileno;
 use Illuminate\Http\Request;
 
@@ -113,5 +114,81 @@ class ClienteController extends Controller
         }
 
         return redirect()->route('clientes.index')->with('success', "Cliente {$cliente->nombre_completo} registrado correctamente.");
+    }
+
+    /**
+     * Exportar Padrón Corporativo de Clientes y Convenios en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        if (auth()->check() && auth()->user()->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El padrón de clientes no corresponde al rol Encargado de Bodega.'
+            );
+        }
+
+        $clientes = Cliente::with('convenio')->orderBy('nombre_completo')->get();
+        $conConvenio = $clientes->whereNotNull('convenio_id')->count();
+        $particulares = $clientes->count() - $conConvenio;
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Clientes y Convenios',
+            'Exportó padrón de clientes y afiliados a convenios en formato Excel (.xlsx).'
+        );
+
+        $rows = [];
+        foreach ($clientes as $c) {
+            $tieneConv = $c->convenio !== null;
+            $rows[] = [
+                ExcelWorkbookBuilder::code($c->rut_formateado),
+                ['value' => $c->nombre_completo, 'type' => 'bold'],
+                $tieneConv
+                    ? ExcelWorkbookBuilder::badge($c->convenio->nombre, 'success')
+                    : ExcelWorkbookBuilder::badge('PARTICULAR', 'info'),
+                $tieneConv
+                    ? ExcelWorkbookBuilder::percent((float) $c->convenio->porcentaje_descuento)
+                    : ExcelWorkbookBuilder::percent(0),
+                $c->telefono ?: '—',
+                $c->email ?: '—',
+                $c->direccion ?: '—',
+                $c->activo
+                    ? ExcelWorkbookBuilder::badge('ACTIVO', 'success')
+                    : ExcelWorkbookBuilder::badge('INACTIVO', 'danger'),
+                ExcelWorkbookBuilder::code($c->created_at ? $c->created_at->format('d/m/Y') : '—'),
+                $c->observaciones ?: 'Sin observaciones',
+            ];
+        }
+
+        $wb = new ExcelWorkbookBuilder('Padrón de Clientes y Convenios — PharmaCore ERP');
+        $wb->addCorporateSheet('Padron Clientes', [
+            'title'    => 'PADRÓN MAESTRO DE CLIENTES Y AFILIADOS A CONVENIOS DE SALUD',
+            'subtitle' => 'Integración Automática con Switch Validador RUT en Caja POS • Isapres, FONASA, Municipalidades y Adulto Mayor',
+            'kpis'     => [
+                ['label' => 'Total Clientes Registrados', 'value' => $clientes->count(), 'type' => 'integer'],
+                ['label' => 'Con Convenio Activo', 'value' => $conConvenio, 'type' => 'integer'],
+                ['label' => 'Clientes Particulares', 'value' => $particulares, 'type' => 'integer'],
+            ],
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'RUT Cliente', 'align' => 'center'],
+                        'Nombre Completo',
+                        ['label' => 'Convenio Adherido', 'align' => 'center'],
+                        ['label' => '% Bonificación', 'align' => 'right'],
+                        'Teléfono',
+                        'Correo Electrónico',
+                        'Dirección',
+                        ['label' => 'Estado', 'align' => 'center'],
+                        ['label' => 'Fecha Alta', 'align' => 'center'],
+                        'Observaciones',
+                    ],
+                    'rows'    => $rows,
+                ],
+            ],
+        ]);
+
+        return $wb->download('Padron_Clientes_PharmaCore_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

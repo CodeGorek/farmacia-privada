@@ -194,18 +194,70 @@
             box-shadow: 0 6px 18px rgba(5, 150, 105, 0.38);
         }
 
+        .btn-excel-pro {
+            background: linear-gradient(135deg, #107C41 0%, #0B5C2E 100%);
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 6px 16px rgba(16, 124, 65, 0.28);
+            font-weight: 700;
+            transition: all 0.2s ease;
+        }
+
+        .btn-excel-pro:hover {
+            background: linear-gradient(135deg, #0D6B37 0%, #074722 100%);
+            color: #ffffff !important;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 22px rgba(16, 124, 65, 0.4);
+        }
+
+        .avatar-initials {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.85rem;
+            letter-spacing: 0.5px;
+            flex-shrink: 0;
+        }
+
         .card-pro {
             background: #ffffff;
             border: 1px solid rgba(226, 232, 240, 0.95);
             border-radius: 18px;
-            box-shadow: 0 6px 24px -4px rgba(15, 23, 42, 0.06);
+            box-shadow: 0 8px 26px -6px rgba(15, 23, 42, 0.065);
+            overflow: hidden;
         }
 
         .card-pro .card-header {
-            background: transparent;
-            border-bottom: 1px solid #F1F5F9;
-            padding: 16px 20px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+            border-bottom: 1px solid #E2E8F0;
+            padding: 15px 20px;
             font-weight: 700;
+            color: #0F172A;
+        }
+
+        .card-pro .table > thead > tr > th {
+            background-color: #F8FAFC;
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.55px;
+            text-transform: uppercase;
+            border-bottom: 1px solid #E2E8F0;
+            padding-top: 11px;
+            padding-bottom: 11px;
+        }
+
+        .card-pro .table-hover > tbody > tr:hover > * {
+            background-color: #F8FAFC;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: #10B981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
         }
 
         .kpi-card {

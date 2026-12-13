@@ -43,6 +43,7 @@ Route::middleware('auth')->group(function () {
     // Módulo de Clientes (Registro y padrón de clientes con convenio opcional)
     Route::prefix('clientes')->name('clientes.')->group(function () {
         Route::get('/', [ClienteController::class, 'index'])->name('index');
+        Route::get('/exportar-excel', [ClienteController::class, 'exportarExcel'])->name('exportar-excel');
         Route::post('/', [ClienteController::class, 'store'])->name('store');
     });
 
@@ -50,6 +51,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('visacion-qf')->name('visacion.')->group(function () {
         Route::get('/', [VisacionQfController::class, 'index'])->name('index');
         Route::get('/historial', [VisacionQfController::class, 'historial'])->name('historial');
+        Route::get('/historial/exportar-excel', [VisacionQfController::class, 'exportarExcel'])->name('exportar-excel');
         Route::get('/pendientes-json', [VisacionQfController::class, 'pendientesJson'])->name('pendientes.json');
         Route::post('/{solicitud}/aprobar', [VisacionQfController::class, 'aprobar'])->name('aprobar');
         Route::post('/{solicitud}/rechazar', [VisacionQfController::class, 'rechazar'])->name('rechazar');
@@ -58,6 +60,7 @@ Route::middleware('auth')->group(function () {
     // Módulo de Operaciones Sanitarias, Caja Z, Boleta SII, Cadena de Frío, Recall ISP e Importación CSV OC
     Route::prefix('operaciones')->name('operaciones.')->group(function () {
         Route::get('/', [OperacionesSanitariasController::class, 'index'])->name('index');
+        Route::get('/exportar-excel', [OperacionesSanitariasController::class, 'exportarExcel'])->name('exportar-excel');
         Route::get('/boleta-sii/{venta}', [OperacionesSanitariasController::class, 'verBoletaSii'])->name('boleta');
         Route::post('/venta/{venta}/anular-nc61', [OperacionesSanitariasController::class, 'anularVentaConNotaCredito'])->name('venta.anular');
         Route::post('/caja/abrir', [OperacionesSanitariasController::class, 'abrirCaja'])->name('caja.abrir');
@@ -68,6 +71,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/ordenes-compra', [OperacionesSanitariasController::class, 'storeOrdenCompra'])->name('oc.store');
         Route::get('/ordenes-compra/plantilla-csv', [OperacionesSanitariasController::class, 'descargarPlantillaOcCsv'])->name('oc.plantilla-csv');
         Route::get('/ordenes-compra/{ordenCompra}/pdf', [OperacionesSanitariasController::class, 'verOrdenCompraPdf'])->name('oc.pdf');
+        Route::get('/ordenes-compra/{ordenCompra}/excel', [OperacionesSanitariasController::class, 'exportarOcExcel'])->name('oc.excel');
         Route::get('/ordenes-compra/{ordenCompra}/csv', [OperacionesSanitariasController::class, 'descargarOcIndividualCsv'])->name('oc.csv-individual');
         Route::post('/ordenes-compra/importar-csv', [OperacionesSanitariasController::class, 'importarOcCsv'])->name('oc.importar-csv');
         Route::get('/ordenes-compra/csv/{importacion}/pdf', [OperacionesSanitariasController::class, 'verImportacionOcPdf'])->name('oc.csv-pdf');
@@ -80,6 +84,7 @@ Route::middleware('auth')->group(function () {
     // Módulo de Administración de Personal, Turnos, Licencias, Reemplazos y Auditoría — Admin / SuperAdmin
     Route::prefix('admin/personal')->name('admin.personal.')->group(function () {
         Route::get('/', [AdminPersonalController::class, 'index'])->name('index');
+        Route::get('/exportar-excel', [AdminPersonalController::class, 'exportarExcel'])->name('exportar-excel');
         Route::get('/auditoria-json', [AdminPersonalController::class, 'auditoriaJson'])->name('auditoria.json');
         Route::post('/usuarios', [AdminPersonalController::class, 'storeUsuario'])->name('usuarios.store');
         Route::post('/usuarios/{user}/toggle', [AdminPersonalController::class, 'toggleEstadoUsuario'])->name('usuarios.toggle');
@@ -99,6 +104,7 @@ Route::middleware('auth')->group(function () {
     // Módulo de Bodega FEFO y Solicitudes de Reposición Vendedor -> Bodeguero (Firma Digital) -> Vitrina
     Route::prefix('bodega')->name('bodega.')->group(function () {
         Route::get('/', [BodegaController::class, 'index'])->name('index');
+        Route::get('/exportar-excel', [BodegaController::class, 'exportarExcel'])->name('exportar-excel');
         Route::get('/pendientes-json', [BodegaController::class, 'pendientesJson'])->name('pendientes.json');
         Route::post('/solicitar', [BodegaController::class, 'solicitarDesdeVendedor'])->name('solicitar');
         Route::post('/{solicitud}/aprobar', [BodegaController::class, 'aprobarYFirmar'])->name('aprobar');
@@ -109,6 +115,7 @@ Route::middleware('auth')->group(function () {
     // Módulo de Inventario, Productos No Farmacéuticos, Categorías, Lotes FEFO, Descuentos, 2x1 y Etiquetas 50x30
     Route::prefix('inventario')->name('inventario.')->group(function () {
         Route::get('/', [InventarioController::class, 'index'])->name('index');
+        Route::get('/exportar-excel', [InventarioController::class, 'exportarExcel'])->name('exportar-excel');
         Route::post('/medicamentos', [InventarioController::class, 'storeMedicamento'])->name('medicamentos.store');
         Route::post('/productos-no-medicamentos', [InventarioController::class, 'storeProductoNoMedicamento'])->name('productos.store');
         Route::post('/categorias-productos', [InventarioController::class, 'storeCategoriaProducto'])->name('categorias.store');

@@ -24,8 +24,11 @@
                 </div>
             </div>
 
-            <!-- Acceso directo a Ciberseguridad SOC -->
+            <!-- Acceso directo a Exportación Excel y Ciberseguridad SOC -->
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('admin.personal.exportar-excel') }}" class="btn btn-sm btn-excel-pro rounded-pill px-3 py-2 text-nowrap">
+                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar RRHH & Auditoría (.xlsx)
+                </a>
                 <a href="{{ route('admin.seguridad.index') }}" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 py-2 shadow-sm text-nowrap">
                     <i class="bi bi-shield-shaded me-1"></i>SOC & Respaldo BD
                 </a>

@@ -14,12 +14,20 @@
             color: #0F172A;
         }
         .sheet {
-            max-width: 920px;
+            max-width: 940px;
             margin: 24px auto;
             background: #ffffff;
-            border-radius: 16px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14);
+            border: 1px solid #CBD5E1;
+        }
+        .oc-top-ribbon {
+            height: 8px;
+            background: linear-gradient(90deg, #0F172A 0%, #1E40AF 50%, #059669 100%);
+        }
+        .sheet-inner {
             padding: 36px;
-            box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
         }
         .font-mono { font-family: Consolas, 'Courier New', monospace; }
         .oc-badge-box {
@@ -63,6 +71,8 @@
     </div>
 
     <div class="sheet">
+        <div class="oc-top-ribbon"></div>
+        <div class="sheet-inner">
         <!-- Encabezado Tributario y Sanitario -->
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 border-bottom pb-4 mb-4">
             <div>
@@ -191,6 +201,7 @@
                     <div class="text-muted font-mono" style="font-size: 0.74rem;">{{ $supervisorFecha }}</div>
                 </div>
             </div>
+        </div>
         </div>
     </div>
 </body>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditoriaSistema;
 use App\Models\Lote;
 use App\Models\SolicitudBodega;
+use App\Support\ExcelWorkbookBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -352,5 +353,180 @@ class BodegaController extends Controller
             'success',
             "¡Recepción confirmada ({$solOk->folio})! Se agregaron +{$solOk->cantidad_despachada} u. a vitrina del lote {$loteOk->numero_lote} (Stock vitrina: {$loteOk->stock_vitrina} u.)."
         );
+    }
+
+    /**
+     * Exportar Reporte Oficial de Bodega FEFO y Trazabilidad de Firmas Digitales en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        if ($redirect = $this->verificarAccesoPanelBodega()) {
+            return $redirect;
+        }
+
+        $solicitudes = SolicitudBodega::with(['vendedor', 'bodeguero', 'medicamento', 'lote'])
+            ->latest('id')
+            ->get();
+        $lotesBodega = Lote::with('medicamento')
+            ->orderBy('fecha_vencimiento', 'asc')
+            ->get();
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Bodega FEFO',
+            'Exportó libro de despachos firmados de Bodega y existencias FEFO en Excel (.xlsx).'
+        );
+
+        $wb = new ExcelWorkbookBuilder('Control de Bodega y Firmas Digitales — PharmaCore ERP');
+
+        $solRows = [];
+        $totSolicitado = 0;
+        $totDespachado = 0;
+        $firmadasCount = 0;
+
+        foreach ($solicitudes as $s) {
+            $totSolicitado += (int) $s->cantidad_solicitada;
+            $totDespachado += (int) $s->cantidad_despachada;
+            if (!empty($s->firma_digital_bodeguero)) {
+                $firmadasCount++;
+            }
+
+            $estadoBadge = match ($s->estado) {
+                'RECIBIDA_VITRINA'  => ExcelWorkbookBuilder::badge('RECIBIDA EN VITRINA', 'success'),
+                'DESPACHADA_BODEGA' => ExcelWorkbookBuilder::badge('DESPACHADA / EN TRÁNSITO', 'info'),
+                'RECHAZADA'         => ExcelWorkbookBuilder::badge('RECHAZADA', 'danger'),
+                default             => ExcelWorkbookBuilder::badge('PENDIENTE FIRMA', 'warning'),
+            };
+
+            $solRows[] = [
+                ExcelWorkbookBuilder::code($s->folio),
+                ExcelWorkbookBuilder::code($s->created_at ? $s->created_at->format('d/m/Y H:i') : ''),
+                ['value' => $s->medicamento->nombre_comercial ?? 'Producto', 'type' => 'bold'],
+                ExcelWorkbookBuilder::code($s->lote->numero_lote ?? '—'),
+                ExcelWorkbookBuilder::integer($s->cantidad_solicitada),
+                ExcelWorkbookBuilder::integer($s->cantidad_despachada, null, true),
+                $s->vendedor->name ?? 'Vendedor POS',
+                $s->bodeguero->name ?? 'En espera',
+                ExcelWorkbookBuilder::code($s->firma_digital_bodeguero ?: 'PENDIENTE'),
+                ExcelWorkbookBuilder::code($s->hash_firma ? strtoupper(substr($s->hash_firma, 0, 18)) : '—'),
+                ExcelWorkbookBuilder::code($s->despachada_at ? $s->despachada_at->format('d/m/Y H:i') : '—'),
+                ExcelWorkbookBuilder::code($s->recibida_vitrina_at ? $s->recibida_vitrina_at->format('d/m/Y H:i') : '—'),
+                $estadoBadge,
+                $s->observaciones_bodega ?: ($s->motivo_solicitud ?: 'Reposición operativa'),
+            ];
+        }
+
+        $wb->addCorporateSheet('1. Despachos y Firmas', [
+            'title'    => 'BITÁCORA DE SOLICITUDES DE REPOSICIÓN Y FIRMAS DIGITALES DE BODEGA',
+            'subtitle' => 'Flujo Auditado Vendedor → Firma Digital Bodeguero (SHA-256) → Confirmación Vitrina • Segregación de Funciones',
+            'kpis'     => [
+                ['label' => 'Total Solicitudes', 'value' => count($solRows), 'type' => 'integer'],
+                ['label' => 'Despachos Firmados', 'value' => $firmadasCount, 'type' => 'integer'],
+                ['label' => 'Unidades Solicitadas', 'value' => $totSolicitado, 'type' => 'integer'],
+                ['label' => 'Unidades Despachadas', 'value' => $totDespachado, 'type' => 'integer'],
+            ],
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Folio', 'align' => 'center'],
+                        ['label' => 'Fecha Solicitud', 'align' => 'center'],
+                        'Medicamento / Producto',
+                        ['label' => 'Lote FEFO', 'align' => 'center'],
+                        ['label' => 'Cant. Pedida', 'align' => 'right'],
+                        ['label' => 'Cant. Firmada', 'align' => 'right'],
+                        'Solicitante (Vendedor)',
+                        'Bodeguero Autorizador',
+                        ['label' => 'Firma Digital', 'align' => 'center'],
+                        ['label' => 'Hash SHA-256', 'align' => 'center'],
+                        ['label' => 'Fecha Firma', 'align' => 'center'],
+                        ['label' => 'Ingreso Vitrina', 'align' => 'center'],
+                        ['label' => 'Estado', 'align' => 'center'],
+                        'Observaciones / Motivo',
+                    ],
+                    'rows'    => $solRows,
+                    'totals'  => [
+                        'TOTAL ACUMULADO',
+                        count($solRows) . ' folios',
+                        '',
+                        '',
+                        ['value' => $totSolicitado, 'type' => 'integer'],
+                        ['value' => $totDespachado, 'type' => 'integer'],
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                    ],
+                ],
+            ],
+        ]);
+
+        // Hoja 2: Existencias en Bodega FEFO
+        $loteRows = [];
+        $sumBodega = 0;
+        $sumVitrina = 0;
+        foreach ($lotesBodega as $l) {
+            $dias = (int) now()->startOfDay()->diffInDays($l->fecha_vencimiento, false);
+            $sumBodega += (int) $l->stock_bodega;
+            $sumVitrina += (int) $l->stock_vitrina;
+
+            $prioridad = $l->bloqueado_recall_isp
+                ? ExcelWorkbookBuilder::badge('CUARENTENA RECALL', 'danger')
+                : ($dias <= 30
+                    ? ExcelWorkbookBuilder::badge('DESPACHAR HOY (≤30d)', 'danger')
+                    : ($dias <= 90 ? ExcelWorkbookBuilder::badge('PRIORIDAD FEFO (≤90d)', 'warning') : ExcelWorkbookBuilder::badge('VIGENCIA ÓPTIMA', 'success')));
+
+            $loteRows[] = [
+                ExcelWorkbookBuilder::code($l->numero_lote),
+                ExcelWorkbookBuilder::code($l->medicamento->codigo_barra ?? ''),
+                ['value' => $l->medicamento->nombre_comercial ?? 'Producto', 'type' => 'bold'],
+                $l->medicamento->laboratorio ?? '—',
+                ExcelWorkbookBuilder::code($l->fecha_vencimiento->format('d/m/Y')),
+                ExcelWorkbookBuilder::integer($dias),
+                $prioridad,
+                ExcelWorkbookBuilder::integer($l->stock_bodega, null, true),
+                ExcelWorkbookBuilder::integer($l->stock_vitrina),
+                ExcelWorkbookBuilder::integer((int) $l->stock_bodega + (int) $l->stock_vitrina),
+            ];
+        }
+
+        $wb->addCorporateSheet('2. Existencias Bodega FEFO', [
+            'title'    => 'EXISTENCIAS EN BODEGA CENTRAL ORDENADAS POR PRIORIDAD FEFO',
+            'subtitle' => 'Control Físico de Estanterías • Priorización de Salida del Lote con Vencimiento Más Próximo',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'N° Lote', 'align' => 'center'],
+                        ['label' => 'Código EAN-13', 'align' => 'center'],
+                        'Medicamento / Producto',
+                        'Laboratorio',
+                        ['label' => 'Vencimiento', 'align' => 'center'],
+                        ['label' => 'Días Rest.', 'align' => 'right'],
+                        ['label' => 'Prioridad Salida', 'align' => 'center'],
+                        ['label' => 'Stock Bodega', 'align' => 'right'],
+                        ['label' => 'Stock Vitrina', 'align' => 'right'],
+                        ['label' => 'Total Fisico', 'align' => 'right'],
+                    ],
+                    'rows'    => $loteRows,
+                    'totals'  => [
+                        'TOTAL UNIDADES',
+                        '',
+                        count($loteRows) . ' lotes',
+                        '',
+                        '',
+                        '',
+                        '',
+                        ['value' => $sumBodega, 'type' => 'integer'],
+                        ['value' => $sumVitrina, 'type' => 'integer'],
+                        ['value' => $sumBodega + $sumVitrina, 'type' => 'integer'],
+                    ],
+                ],
+            ],
+        ]);
+
+        return $wb->download('Bodega_Firmas_FEFO_PharmaCore_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

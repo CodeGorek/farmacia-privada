@@ -11,6 +11,7 @@ use App\Models\OrdenCompra;
 use App\Models\ImportacionOc;
 use App\Models\Farmacovigilancia;
 use App\Models\AuditoriaSistema;
+use App\Support\ExcelWorkbookBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -769,5 +770,367 @@ class OperacionesSanitariasController extends Controller
             'supervisorFecha' => $importacion->supervisor_aprobado_at ? $importacion->supervisor_aprobado_at->format('d/m/Y H:i') : 'En espera',
             'observaciones' => $importacion->observaciones ?: "Archivo origen: {$importacion->archivo_nombre}",
         ]);
+    }
+
+    /**
+     * Exportar Orden de Compra Individual en formato Excel Corporativo (.xlsx) con IVA 19% SII
+     */
+    public function exportarOcExcel(OrdenCompra $ordenCompra)
+    {
+        if (!auth()->check() || !in_array(auth()->user()->rol, ['qf', 'admin', 'superadmin', 'bodeguero'], true)) {
+            return redirect()->route('operaciones.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: Solo personal autorizado puede exportar Órdenes de Compra.'
+            );
+        }
+
+        $ordenCompra->load('medicamento');
+        $med = $ordenCompra->medicamento;
+
+        $cant = max(1, (int) $ordenCompra->cantidad_solicitada);
+        $costo = (float) $ordenCompra->costo_unitario_neto;
+        $subtotalNeto = (float) $ordenCompra->total_neto;
+        $iva = round($subtotalNeto * 0.19);
+        $totalBruto = $subtotalNeto + $iva;
+        $loteSugerido = 'LOT-' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $ordenCompra->folio_oc));
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Órdenes de Compra',
+            "Exportó Orden de Compra {$ordenCompra->folio_oc} ({$ordenCompra->proveedor}) en Excel (.xlsx)."
+        );
+
+        $wb = new ExcelWorkbookBuilder("Orden de Compra {$ordenCompra->folio_oc} — PharmaCore ERP");
+        $wb->addCorporateSheet('Orden de Compra', [
+            'title'    => "ORDEN DE COMPRA OFICIAL {$ordenCompra->folio_oc}  •  PROVEEDOR: " . mb_strtoupper($ordenCompra->proveedor),
+            'subtitle' => 'Abastecimiento Farmacéutico DS 466 MINSAL • Ley N° 21.198 CENABAST • Valores en Pesos Chilenos ($ CLP)',
+            'kpis'     => [
+                ['label' => 'Unidades Solicitadas', 'value' => $cant, 'type' => 'integer'],
+                ['label' => 'Subtotal Neto Afecto', 'value' => $subtotalNeto, 'type' => 'currency'],
+                ['label' => 'IVA Crédito Fiscal 19%', 'value' => $iva, 'type' => 'currency'],
+                ['label' => 'Total Orden Bruto', 'value' => $totalBruto, 'type' => 'currency'],
+            ],
+            'tables'   => [
+                [
+                    'section' => 'DETALLE DE LÍNEAS SOLICITADAS A PROVEEDOR / DROGUERÍA',
+                    'headers' => [
+                        ['label' => 'Folio OC', 'align' => 'center'],
+                        ['label' => 'Código EAN-13', 'align' => 'center'],
+                        'Medicamento / Producto',
+                        'Principio Activo',
+                        'Laboratorio / Proveedor',
+                        ['label' => 'Lote Recepción Sugerido', 'align' => 'center'],
+                        ['label' => 'Estado OC', 'align' => 'center'],
+                        ['label' => 'Cantidad', 'align' => 'right'],
+                        ['label' => 'Costo Neto Unit.', 'align' => 'right'],
+                        ['label' => 'Subtotal Neto', 'align' => 'right'],
+                        ['label' => 'IVA 19%', 'align' => 'right'],
+                        ['label' => 'Total Bruto', 'align' => 'right'],
+                    ],
+                    'rows'    => [
+                        [
+                            ExcelWorkbookBuilder::code($ordenCompra->folio_oc),
+                            ExcelWorkbookBuilder::code($med->codigo_barra ?? '—'),
+                            ['value' => $med->nombre_comercial ?? 'Medicamento solicitado', 'type' => 'bold'],
+                            $med->principio_activo ?? '—',
+                            $ordenCompra->proveedor,
+                            ExcelWorkbookBuilder::code($loteSugerido),
+                            ExcelWorkbookBuilder::badge($ordenCompra->estado, $ordenCompra->estado === 'RECEPCIONADA' ? 'success' : 'warning'),
+                            ExcelWorkbookBuilder::integer($cant, null, true),
+                            ExcelWorkbookBuilder::currency($costo),
+                            ExcelWorkbookBuilder::currency($subtotalNeto),
+                            ExcelWorkbookBuilder::currency($iva),
+                            ExcelWorkbookBuilder::currency($totalBruto, 'success', true),
+                        ],
+                    ],
+                    'totals'  => [
+                        'TOTAL ORDEN DE COMPRA',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        ['value' => $cant, 'type' => 'integer'],
+                        '',
+                        ['value' => $subtotalNeto, 'type' => 'currency'],
+                        ['value' => $iva, 'type' => 'currency'],
+                        ['value' => $totalBruto, 'type' => 'currency'],
+                    ],
+                ],
+            ],
+        ]);
+
+        return $wb->download('Orden_Compra_' . $ordenCompra->folio_oc . '.xlsx');
+    }
+
+    /**
+     * Exportar Libro Consolidado de Operaciones Sanitarias, Caja Z, Boletas SII, Cadena de Frío, OC y RAM en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        $user = auth()->user();
+        if (!$user || $user->rol === 'bodeguero') {
+            return redirect()->route('bodega.index')->with(
+                'rbac_warning',
+                'Acceso Restringido: El módulo de Caja Z y Operaciones Clínicas no corresponde al rol Encargado de Bodega.'
+            );
+        }
+
+        $esSanitario = in_array($user->rol, ['qf', 'admin', 'superadmin'], true);
+        $cajaUsuario = $user->cajaAsignada();
+
+        $cajasQuery = CajaTurno::with('user')->latest('id');
+        $ventasQuery = Venta::with(['user', 'convenio'])->latest('id');
+        if (!$esSanitario) {
+            $cajasQuery->where('numero_caja', $cajaUsuario);
+            $ventasQuery->where('numero_caja', $cajaUsuario);
+        }
+
+        $cajas = $cajasQuery->take(60)->get();
+        $ventas = $ventasQuery->take(120)->get();
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Operaciones / Caja Z',
+            'Exportó libro de Caja Z, Boletas SII' . ($esSanitario ? ' y Operaciones Sanitarias ISP' : '') . ' en Excel (.xlsx).'
+        );
+
+        $wb = new ExcelWorkbookBuilder('Operaciones, Caja Z y Cumplimiento Sanitario — PharmaCore ERP');
+
+        // Hoja 1: Arqueos de Caja Z
+        $cajaRows = [];
+        foreach ($cajas as $c) {
+            $dif = (float) ($c->diferencia_arqueo ?? 0);
+            $difStatus = $c->estado === 'ABIERTA' ? 'info' : (abs($dif) < 1 ? 'success' : ($dif < 0 ? 'danger' : 'warning'));
+
+            $cajaRows[] = [
+                ExcelWorkbookBuilder::code('Z-' . str_pad((string) $c->id, 4, '0', STR_PAD_LEFT)),
+                ExcelWorkbookBuilder::code('CAJA #' . ($c->numero_caja ?? 1)),
+                $c->user->name ?? 'Cajero',
+                ExcelWorkbookBuilder::badge($c->estado, $c->estado === 'ABIERTA' ? 'info' : 'success'),
+                ExcelWorkbookBuilder::code($c->created_at ? $c->created_at->format('d/m/Y H:i') : ''),
+                ExcelWorkbookBuilder::code($c->cierre_at ? $c->cierre_at->format('d/m/Y H:i') : 'EN TURNO'),
+                ExcelWorkbookBuilder::currency($c->fondo_fijo_inicial),
+                ExcelWorkbookBuilder::currency($c->ventas_efectivo_sistema),
+                ExcelWorkbookBuilder::currency(($c->ventas_tbk_debito ?? 0) + ($c->ventas_tbk_credito ?? 0)),
+                ExcelWorkbookBuilder::currency($c->efectivo_fisico_declarado),
+                ExcelWorkbookBuilder::currency($dif, $difStatus, true),
+                $c->observaciones ?: '—',
+            ];
+        }
+
+        $wb->addCorporateSheet('1. Arqueos Caja Z', [
+            'title'    => 'BITÁCORA DE APERTURAS, ARQUEOS Y CIERRES DE CAJA (REPORTE Z)',
+            'subtitle' => 'Conciliación de Efectivo en Gaveta vs Ventas Registradas y Vouchers Transbank por Terminal',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Folio Z', 'align' => 'center'],
+                        ['label' => 'Terminal', 'align' => 'center'],
+                        'Cajero Responsable',
+                        ['label' => 'Estado', 'align' => 'center'],
+                        ['label' => 'Apertura', 'align' => 'center'],
+                        ['label' => 'Cierre Z', 'align' => 'center'],
+                        ['label' => 'Fondo Inicial', 'align' => 'right'],
+                        ['label' => 'Ventas Efectivo', 'align' => 'right'],
+                        ['label' => 'Ventas TBK', 'align' => 'right'],
+                        ['label' => 'Efectivo Contado', 'align' => 'right'],
+                        ['label' => 'Diferencia Arqueo', 'align' => 'right'],
+                        'Observaciones',
+                    ],
+                    'rows'    => $cajaRows,
+                ],
+            ],
+        ]);
+
+        // Hoja 2: Boletas SII DTE 39 y Notas de Crédito DTE 61
+        $bolRows = [];
+        $sumVigentes = 0.0;
+        foreach ($ventas as $v) {
+            if (!$v->anulada) {
+                $sumVigentes += (float) $v->total;
+            }
+            $bolRows[] = [
+                ExcelWorkbookBuilder::code($v->folio_boleta_sii ?: ('BOL-' . $v->id)),
+                ExcelWorkbookBuilder::code($v->created_at ? $v->created_at->format('d/m/Y H:i') : ''),
+                ExcelWorkbookBuilder::code('CAJA #' . ($v->numero_caja ?? 1)),
+                $v->user->name ?? 'Cajero',
+                ExcelWorkbookBuilder::code($v->rut_paciente ?: 'PARTICULAR'),
+                $v->convenio->nombre ?? 'Particular',
+                ExcelWorkbookBuilder::code(strtoupper((string) $v->metodo_pago)),
+                $v->anulada
+                    ? ExcelWorkbookBuilder::badge('ANULADA NC61 (' . ($v->folio_nota_credito ?: 'DTE 61') . ')', 'danger')
+                    : ExcelWorkbookBuilder::badge('VIGENTE DTE 39', 'success'),
+                ExcelWorkbookBuilder::currency($v->subtotal),
+                ExcelWorkbookBuilder::currency($v->descuento),
+                ExcelWorkbookBuilder::currency($v->total, $v->anulada ? 'danger' : null, true),
+            ];
+        }
+
+        $wb->addCorporateSheet('2. Boletas SII DTE', [
+            'title'    => 'EMISIÓN TRIBUTARIA DE BOLETAS ELECTRÓNICAS DTE 39 Y NOTAS DE CRÉDITO DTE 61',
+            'subtitle' => 'Cumplimiento Servicio de Impuestos Internos (SII Chile) • Trazabilidad de Anulaciones y Reintegro FEFO',
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Folio DTE 39', 'align' => 'center'],
+                        ['label' => 'Fecha Emisión', 'align' => 'center'],
+                        ['label' => 'Caja', 'align' => 'center'],
+                        'Cajero',
+                        ['label' => 'RUT Cliente', 'align' => 'center'],
+                        'Convenio',
+                        ['label' => 'Pago', 'align' => 'center'],
+                        ['label' => 'Estado Tributario SII', 'align' => 'center'],
+                        ['label' => 'Subtotal', 'align' => 'right'],
+                        ['label' => 'Descuento', 'align' => 'right'],
+                        ['label' => 'Total Boleta', 'align' => 'right'],
+                    ],
+                    'rows'    => $bolRows,
+                    'totals'  => [
+                        'RECAUDACIÓN VIGENTE',
+                        count($bolRows) . ' documentos',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        ['value' => $sumVigentes, 'type' => 'currency'],
+                    ],
+                ],
+            ],
+        ]);
+
+        if ($esSanitario) {
+            // Hoja 3: Cadena de Frío DS 466
+            $temps = BitacoraTemperatura::with('user')->latest('id')->take(100)->get();
+            $tempRows = [];
+            foreach ($temps as $t) {
+                $tempRows[] = [
+                    ExcelWorkbookBuilder::code($t->created_at ? $t->created_at->format('d/m/Y H:i') : ''),
+                    $t->jornada,
+                    $t->user->name ?? 'Q.F. Turno',
+                    ExcelWorkbookBuilder::code(number_format((float) $t->temp_sala, 1) . ' °C'),
+                    ExcelWorkbookBuilder::code($t->humedad_sala . ' %'),
+                    ExcelWorkbookBuilder::code(number_format((float) $t->temp_refrigerador, 1) . ' °C'),
+                    $t->conforme_isp
+                        ? ExcelWorkbookBuilder::badge('CONFORME DS 466', 'success')
+                        : ExcelWorkbookBuilder::badge('DESVIACIÓN TÉRMICA', 'danger'),
+                    $t->observaciones ?: '—',
+                ];
+            }
+
+            $wb->addCorporateSheet('3. Cadena de Frio ISP', [
+                'title'    => 'BITÁCORA SANITARIA DE TEMPERATURA AMBIENTAL Y CADENA DE FRÍO (DS 466 MINSAL)',
+                'subtitle' => 'Rangos Normativos ISP: Sala de Ventas 18°C a 25°C  •  Refrigerador Biológicos / Insulinas 2°C a 8°C',
+                'tables'   => [
+                    [
+                        'headers' => [
+                            ['label' => 'Fecha / Hora', 'align' => 'center'],
+                            'Jornada Control',
+                            'Profesional Responsable',
+                            ['label' => 'Temp. Sala', 'align' => 'center'],
+                            ['label' => 'Humedad Rel.', 'align' => 'center'],
+                            ['label' => 'Refrigerador', 'align' => 'center'],
+                            ['label' => 'Dictamen ISP', 'align' => 'center'],
+                            'Observaciones Técnicas',
+                        ],
+                        'rows'    => $tempRows,
+                    ],
+                ],
+            ]);
+
+            // Hoja 4: Órdenes de Compra CENABAST & Droguerías + Farmacovigilancia RAM
+            $ocs = OrdenCompra::with('medicamento')->latest('id')->take(80)->get();
+            $ocRows = [];
+            $sumOcNeto = 0.0;
+            foreach ($ocs as $oc) {
+                $sumOcNeto += (float) $oc->total_neto;
+                $ocRows[] = [
+                    ExcelWorkbookBuilder::code($oc->folio_oc),
+                    ExcelWorkbookBuilder::code($oc->created_at ? $oc->created_at->format('d/m/Y') : ''),
+                    $oc->proveedor,
+                    ['value' => $oc->medicamento->nombre_comercial ?? 'Medicamento', 'type' => 'bold'],
+                    ExcelWorkbookBuilder::integer($oc->cantidad_solicitada),
+                    ExcelWorkbookBuilder::currency($oc->costo_unitario_neto),
+                    ExcelWorkbookBuilder::currency($oc->total_neto, null, true),
+                    ExcelWorkbookBuilder::currency(round((float) $oc->total_neto * 1.19)),
+                    ExcelWorkbookBuilder::badge($oc->estado, $oc->estado === 'RECEPCIONADA' ? 'success' : 'warning'),
+                ];
+            }
+
+            $rams = Farmacovigilancia::with(['medicamento', 'user'])->latest('id')->take(60)->get();
+            $ramRows = [];
+            foreach ($rams as $r) {
+                $sevStatus = match ($r->severidad) {
+                    'GRAVE'    => 'danger',
+                    'MODERADA' => 'warning',
+                    default    => 'info',
+                };
+                $ramRows[] = [
+                    ExcelWorkbookBuilder::code($r->created_at ? $r->created_at->format('d/m/Y H:i') : ''),
+                    ExcelWorkbookBuilder::badge($r->tipo_registro === 'RAM_ISP' ? 'RAM ISP' : 'RECLAMO SEREMI', 'danger'),
+                    $r->nombre_paciente,
+                    ExcelWorkbookBuilder::code($r->rut_paciente),
+                    ExcelWorkbookBuilder::badge($r->severidad, $sevStatus),
+                    $r->descripcion_clinica,
+                    $r->estado_reporte,
+                ];
+            }
+
+            $wb->addCorporateSheet('4. Abastecimiento y RAM', [
+                'title'       => 'ÓRDENES DE COMPRA CENABAST (LEY 21.198) Y NOTIFICACIONES DE FARMACOVIGILANCIA RAM',
+                'subtitle'    => 'Gestión de Abastecimiento Farmacéutico + Red Nacional de Farmacovigilancia ISP y Libro SEREMI',
+                'freeze_row'  => null,
+                'tables'      => [
+                    [
+                        'section'    => '1. ÓRDENES DE COMPRA EMITIDAS A CENABAST Y DROGUERÍAS',
+                        'autofilter' => false,
+                        'headers'    => [
+                            ['label' => 'Folio OC', 'align' => 'center'],
+                            ['label' => 'Fecha', 'align' => 'center'],
+                            'Proveedor',
+                            'Medicamento Solicitado',
+                            ['label' => 'Cantidad', 'align' => 'right'],
+                            ['label' => 'Costo Neto', 'align' => 'right'],
+                            ['label' => 'Total Neto', 'align' => 'right'],
+                            ['label' => 'Total c/IVA', 'align' => 'right'],
+                            ['label' => 'Estado', 'align' => 'center'],
+                        ],
+                        'rows'       => $ocRows,
+                        'totals'     => [
+                            'TOTAL ABASTECIMIENTO',
+                            count($ocRows) . ' órdenes',
+                            '',
+                            '',
+                            '',
+                            '',
+                            ['value' => $sumOcNeto, 'type' => 'currency'],
+                            ['value' => round($sumOcNeto * 1.19), 'type' => 'currency'],
+                            '',
+                        ],
+                    ],
+                    [
+                        'section'    => '2. LIBRO DE FARMACOVIGILANCIA RAM ISP Y RECLAMOS SANITARIOS SEREMI',
+                        'autofilter' => false,
+                        'headers'    => [
+                            ['label' => 'Fecha', 'align' => 'center'],
+                            ['label' => 'Tipo', 'align' => 'center'],
+                            'Paciente',
+                            ['label' => 'RUT Paciente', 'align' => 'center'],
+                            ['label' => 'Severidad', 'align' => 'center'],
+                            'Descripción Clínica / Evento',
+                            'Canal Reportado',
+                        ],
+                        'rows'       => $ramRows,
+                    ],
+                ],
+            ]);
+        }
+
+        return $wb->download('Operaciones_CajaZ_Sanitario_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

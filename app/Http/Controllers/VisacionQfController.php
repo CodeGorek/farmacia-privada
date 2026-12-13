@@ -6,6 +6,7 @@ use App\Models\SolicitudVisacion;
 use App\Models\LibroControlado;
 use App\Models\Medicamento;
 use App\Models\AuditoriaSistema;
+use App\Support\ExcelWorkbookBuilder;
 use Illuminate\Http\Request;
 
 class VisacionQfController extends Controller
@@ -268,5 +269,113 @@ class VisacionQfController extends Controller
         }
 
         return redirect()->route('visacion.index')->with('success', "Solicitud VIS-{$solicitud->id} RECHAZADA. Se notificó inmediatamente a la caja del vendedor.");
+    }
+
+    /**
+     * Exportar Historial Oficial de Recetas Visadas por Dirección Técnica (Q.F.) en Excel (.xlsx)
+     */
+    public function exportarExcel()
+    {
+        if ($redirect = $this->verificarPermisoQf()) {
+            return $redirect;
+        }
+
+        $recetas = SolicitudVisacion::with(['vendedor', 'quimico'])
+            ->whereIn('estado', ['APROBADA', 'PROCESADA', 'RECHAZADA'])
+            ->latest('aprobada_at')
+            ->latest('id')
+            ->get();
+
+        AuditoriaSistema::registrar(
+            'EXPORTAR_EXCEL',
+            'Visación Q.F.',
+            'Exportó registro sanitario de recetas visadas y controlados ISP en Excel (.xlsx).'
+        );
+
+        $aprobadas = $recetas->whereIn('estado', ['APROBADA', 'PROCESADA'])->count();
+        $rechazadas = $recetas->where('estado', 'RECHAZADA')->count();
+        $montoTotal = (float) $recetas->whereIn('estado', ['APROBADA', 'PROCESADA'])->sum('monto_total');
+
+        $rows = [];
+        foreach ($recetas as $r) {
+            $meds = collect($r->items_json ?? [])->map(function ($it) {
+                $tag = !empty($it['es_controlado']) ? ' [CTRL]' : '';
+                return ($it['nombre_comercial'] ?? 'Medicamento') . ' x' . ($it['cantidad'] ?? 1) . $tag;
+            })->implode(' | ');
+
+            $estBadge = match ($r->estado) {
+                'PROCESADA' => ExcelWorkbookBuilder::badge('DISPENSADA EN CAJA', 'success'),
+                'APROBADA'  => ExcelWorkbookBuilder::badge('APROBADA QF', 'info'),
+                default     => ExcelWorkbookBuilder::badge('RECHAZADA QF', 'danger'),
+            };
+
+            $rows[] = [
+                ExcelWorkbookBuilder::code('VIS-' . str_pad((string) $r->id, 4, '0', STR_PAD_LEFT)),
+                ExcelWorkbookBuilder::code(($r->aprobada_at ?? $r->created_at)?->format('d/m/Y H:i') ?? ''),
+                $r->nombre_paciente,
+                ExcelWorkbookBuilder::code($r->rut_paciente),
+                $r->nombre_medico,
+                ExcelWorkbookBuilder::code($r->rut_medico),
+                ExcelWorkbookBuilder::code($r->numero_receta),
+                ExcelWorkbookBuilder::badge($r->tipo_receta, str_contains(strtoupper((string) $r->tipo_receta), 'CHEQUE') || str_contains(strtoupper((string) $r->tipo_receta), 'RETENIDA') ? 'warning' : 'info'),
+                $meds ?: '—',
+                $r->quimico->name ?? 'Q.F. de Turno',
+                ExcelWorkbookBuilder::code($r->codigo_firma_qf ?: 'SIN FIRMA'),
+                $estBadge,
+                ExcelWorkbookBuilder::currency($r->monto_total, null, true),
+                $r->observaciones_qf ?: 'Conforme DS 466',
+            ];
+        }
+
+        $wb = new ExcelWorkbookBuilder('Historial Sanitario de Recetas Visadas — PharmaCore ERP');
+        $wb->addCorporateSheet('Recetas Visadas ISP', [
+            'title'    => 'REGISTRO SANITARIO DE VISACIÓN DE RECETAS Y FIRMAS DIGITALES Q.F.',
+            'subtitle' => 'Fiscalización Dirección Técnica DS 466 / DS 404 / DS 405 MINSAL • Trazabilidad Paciente, Médico y Sello Q.F.',
+            'kpis'     => [
+                ['label' => 'Total Evaluadas', 'value' => $recetas->count(), 'type' => 'integer'],
+                ['label' => 'Visadas y Aprobadas', 'value' => $aprobadas, 'type' => 'integer'],
+                ['label' => 'Rechazadas por Q.F.', 'value' => $rechazadas, 'type' => 'integer'],
+                ['label' => 'Monto Total Visado', 'value' => $montoTotal, 'type' => 'currency'],
+            ],
+            'tables'   => [
+                [
+                    'headers' => [
+                        ['label' => 'Folio Visación', 'align' => 'center'],
+                        ['label' => 'Fecha Visación', 'align' => 'center'],
+                        'Paciente',
+                        ['label' => 'RUT Paciente', 'align' => 'center'],
+                        'Médico Prescriptor',
+                        ['label' => 'RUT Médico', 'align' => 'center'],
+                        ['label' => 'N° Receta', 'align' => 'center'],
+                        ['label' => 'Tipo Receta', 'align' => 'center'],
+                        'Medicamentos Prescritos',
+                        'Químico Farmacéutico',
+                        ['label' => 'Firma Digital Q.F.', 'align' => 'center'],
+                        ['label' => 'Estado', 'align' => 'center'],
+                        ['label' => 'Monto Ticket', 'align' => 'right'],
+                        'Dictamen / Observación Sanitaria',
+                    ],
+                    'rows'    => $rows,
+                    'totals'  => [
+                        'TOTAL VISADO',
+                        count($rows) . ' recetas',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        ['value' => $montoTotal, 'type' => 'currency'],
+                        '',
+                    ],
+                ],
+            ],
+        ]);
+
+        return $wb->download('Historial_Recetas_Visadas_ISP_' . now()->format('Ymd_His') . '.xlsx');
     }
 }

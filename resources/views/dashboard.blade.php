@@ -295,11 +295,11 @@
                 <span>Monitor de Disponibilidad en Vitrina, Bodega y Lote Activo FEFO</span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <a href="{{ route('dashboard.exportar-excel') }}" class="btn btn-sm btn-success fw-bold rounded-pill px-3">
-                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Exportar Excel
+                <a href="{{ route('dashboard.exportar-excel') }}" class="btn btn-sm btn-excel-pro rounded-pill px-3">
+                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Libro Excel (.xlsx)
                 </a>
-                <a href="{{ route('dashboard.exportar-pdf') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3">
-                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Reporte PDF
+                <a href="{{ route('dashboard.exportar-pdf') }}" target="_blank" class="btn btn-sm btn-danger fw-bold rounded-pill px-3 shadow-sm">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>Reporte Ejecutivo PDF
                 </a>
                 <div class="d-flex align-items-center gap-1 bg-light border rounded-pill px-2 py-1">
                     <span class="small fw-bold text-muted ps-1">Ordenar:</span>
