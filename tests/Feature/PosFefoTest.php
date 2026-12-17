@@ -14,6 +14,29 @@ class PosFefoTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_qf_accede_a_caja_y_conserva_su_bandeja(): void
+    {
+        $qf = $this->crearQf();
+        $this->actingAs($qf)->get(route('pos.index'))->assertOk()
+            ->assertSee('Terminal Caja POS')->assertSee('Visación Recetas ISP')->assertSee('Otro químico farmacéutico');
+        $med = $this->crearMedicamentoControlado();
+        $med->update(['es_controlado' => false, 'requiere_receta' => false]);
+        $this->postJson('/pos/procesar-venta', [
+            'medicamento_id' => $med->id, 'cantidad' => 1,
+        ])->assertOk()->assertJson(['status' => 'success']);
+        $this->assertDatabaseHas('ventas', ['user_id' => $qf->id, 'numero_caja' => $qf->cajaAsignada()]);
+        $this->assertEquals(4, Lote::first()->stock_vitrina);
+    }
+
+    private function crearQf(): User
+    {
+        return User::create([
+            'rut' => '11.111.111-1', 'name' => 'QF Caja',
+            'email' => 'qf.caja@example.test', 'rol' => 'qf',
+            'activo' => true, 'password' => Hash::make('test'),
+        ]);
+    }
+
     public function test_algoritmo_fefo_descuenta_primero_el_lote_mas_proximo_a_vencer(): void
     {
         $medicamento = Medicamento::create([
@@ -66,17 +89,8 @@ class PosFefoTest extends TestCase
         $this->assertEquals(7, $loteLejano->fresh()->stock_vitrina);
     }
 
-    public function test_vendedor_requiere_visacion_qf_aprobada_para_medicamento_controlado(): void
+    private function crearMedicamentoControlado(): Medicamento
     {
-        $vendedor = User::create([
-            'rut' => '17.450.221-8',
-            'name' => 'Vendedor Prueba',
-            'email' => 'vendedor.test@farmacia.cl',
-            'rol' => 'vendedor',
-            'activo' => true,
-            'password' => Hash::make('123456'),
-        ]);
-
         $med = Medicamento::create([
             'codigo_barra' => '780999222',
             'nombre_comercial' => 'Clonazepam 2mg Test',
@@ -92,10 +106,26 @@ class PosFefoTest extends TestCase
             'medicamento_id' => $med->id,
             'numero_lote' => 'LOTE-CTRL-1',
             'fecha_elaboracion' => '2025-01-01',
-            'fecha_vencimiento' => '2028-05-01',
+            'fecha_vencimiento' => now()->addYear()->toDateString(),
             'stock_vitrina' => 5,
             'stock_bodega' => 10,
         ]);
+
+        return $med;
+    }
+
+    public function test_vendedor_requiere_visacion_qf_aprobada_para_medicamento_controlado(): void
+    {
+        $vendedor = User::create([
+            'rut' => '17.450.221-8',
+            'name' => 'Vendedor Prueba',
+            'email' => 'vendedor.test@farmacia.cl',
+            'rol' => 'vendedor',
+            'activo' => true,
+            'password' => Hash::make('123456'),
+        ]);
+
+        $med = $this->crearMedicamentoControlado();
 
         // Sin visación aprobada debe ser rechazado con 422
         $resSinVisacion = $this->actingAs($vendedor)->postJson('/pos/procesar-venta', [
@@ -129,5 +159,36 @@ class PosFefoTest extends TestCase
             ->assertJson(['status' => 'success']);
 
         $this->assertEquals('PROCESADA', $visacion->fresh()->estado);
+    }
+
+    public function test_qf_en_caja_necesita_visacion_independiente_para_controlados(): void
+    {
+        $qf = $this->crearQf();
+        $otro = User::create([
+            'rut' => '22.222.222-2', 'name' => 'QF Revisor',
+            'email' => 'revisor@example.test', 'rol' => 'qf',
+            'activo' => true, 'password' => Hash::make('test'),
+        ]);
+        $med = $this->crearMedicamentoControlado();
+        $this->actingAs($qf)->postJson('/pos/solicitar-visacion-qf', [
+            'rut_paciente' => '12.345.678-5', 'nombre_paciente' => 'Paciente Test',
+            'rut_medico' => '9.412.880-2', 'nombre_medico' => 'Dr. Test',
+            'numero_receta' => 'REC-TEST-002', 'monto_total' => 6490,
+            'items' => [['medicamento_id' => $med->id, 'cantidad' => 1]],
+        ])->assertOk();
+        $visacion = SolicitudVisacion::sole();
+        $sinFirma = ['medicamento_id' => $med->id, 'cantidad' => 1];
+        $this->actingAs($qf)->postJson('/pos/procesar-venta', $sinFirma)->assertStatus(422);
+        $this->postJson('/pos/webpay/iniciar', $sinFirma)->assertStatus(422);
+        $url = route('visacion.aprobar', $visacion);
+        $this->actingAs($qf)->postJson($url)->assertForbidden();
+        $this->assertSame('PENDIENTE', $visacion->fresh()->estado);
+        $this->actingAs($otro)->postJson($url)->assertOk();
+        $carrito = ['medicamento_id' => $med->id, 'solicitud_visacion_id' => $visacion->id];
+        $this->actingAs($qf)->postJson('/pos/procesar-venta', $carrito + ['cantidad' => 2])->assertStatus(422);
+        $this->postJson('/pos/procesar-venta', $carrito + ['cantidad' => 1])->assertOk();
+        $this->assertSame('PROCESADA', $visacion->fresh()->estado);
+        $this->postJson('/pos/procesar-venta', $carrito + ['cantidad' => 1])->assertStatus(422);
+        $this->assertEquals(4, Lote::first()->stock_vitrina);
     }
 }

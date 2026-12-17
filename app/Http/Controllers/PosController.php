@@ -398,7 +398,7 @@ class PosController extends Controller
         if (auth()->check() && auth()->user()->rol === 'bodeguero') {
             return redirect()->route('bodega.index')->with(
                 'rbac_warning',
-                'Acceso Restringido: La Terminal de Caja POS es exclusiva de Vendedores.'
+                'Acceso Restringido: El perfil de bodega no tiene acceso a la caja POS.'
             );
         }
 
@@ -415,9 +415,46 @@ class PosController extends Controller
         return view('pos.index', compact('medicamentos', 'convenios', 'afiliadosDemo'));
     }
 
+    // Cuando el QF atiende la caja, otra persona debe visar los productos controlados.
+    private function visacionDeCajaQf(Request $request, array $items, bool $bloquear): ?SolicitudVisacion
+    {
+        if (auth()->user()?->rol !== 'qf') {
+            return null;
+        }
+
+        $controlados = Medicamento::whereIn('id', array_column($items, 'medicamento_id'))
+            ->where('es_controlado', true)->pluck('id');
+        if ($controlados->isEmpty()) {
+            return null;
+        }
+
+        $request->validate(['solicitud_visacion_id' => 'required|integer'], [
+            'solicitud_visacion_id.required' => 'Se requiere la visación de otro químico farmacéutico antes de cobrar.',
+        ]);
+        $query = SolicitudVisacion::whereKey($request->input('solicitud_visacion_id'))
+            ->where('estado', 'APROBADA')
+            ->where('vendedor_id', auth()->id())
+            ->where('qf_id', '!=', auth()->id());
+        $visacion = ($bloquear ? $query->lockForUpdate() : $query)->first();
+
+        $cantidades = static fn (array $lineas) => collect($lineas)
+            ->whereIn('medicamento_id', $controlados->all())
+            ->groupBy(fn ($item) => (int) $item['medicamento_id'])
+            ->map(fn ($grupo) => (int) $grupo->sum('cantidad'))->sortKeys()->all();
+
+        if (!$visacion || $cantidades($items) !== $cantidades($visacion->items_json ?? [])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'solicitud_visacion_id' => 'Se requiere la visación de otro químico farmacéutico para estos productos y cantidades.',
+            ]);
+        }
+
+        return $visacion;
+    }
+
     public function iniciarWebpay(Request $request)
     {
         $items = $this->normalizeCartItems($request);
+        $this->visacionDeCajaQf($request, $items, false);
         $convenioId = $request->filled('convenio_id') ? (int) $request->convenio_id : null;
         $mapaVademecum = $this->obtenerMapaVademecum($convenioId);
 
@@ -462,6 +499,7 @@ class PosController extends Controller
         session([
             'webpay_pending_sale' => [
                 'items' => $items,
+                'solicitud_visacion_id' => $request->input('solicitud_visacion_id'),
                 'convenio_id' => $convenioId,
                 'rut_cliente' => $request->input('rut_cliente'),
                 'metodo_pago' => $request->input('metodo_pago', 'credito'),
@@ -575,6 +613,10 @@ class PosController extends Controller
                 $lotesAplicadosGlobal = [];
                 $lineasProcesadas = [];
                 $visacionesAProcesar = [];
+                $visacionCaja = $this->visacionDeCajaQf($request, $items, true);
+                if ($visacionCaja) {
+                    $visacionesAProcesar[$visacionCaja->id] = $visacionCaja;
+                }
                 $subtotalGlobal = 0;
                 $descuentoGlobal = 0;
 

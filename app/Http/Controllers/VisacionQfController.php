@@ -210,6 +210,13 @@ class VisacionQfController extends Controller
             return $redirect;
         }
 
+        if (auth()->user()->rol === 'qf' && (int) $solicitud->vendedor_id === (int) auth()->id()) {
+            $mensaje = 'La solicitud de tu caja debe aprobarla otro químico farmacéutico.';
+            return $request->expectsJson()
+                ? response()->json(['status' => 'error', 'message' => $mensaje], 403)
+                : redirect()->route('visacion.index')->with('rbac_warning', $mensaje);
+        }
+
         $firma = 'QF-ISP-' . strtoupper(substr(md5($solicitud->id . microtime()), 0, 6));
 
         $solicitud->update([

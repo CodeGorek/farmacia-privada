@@ -472,14 +472,16 @@
                 </div>
 
                 <ul class="nav flex-column nav-sidebar">
-                    {{-- 1. VENDEDOR: Terminal POS, Clientes, Caja Z/Boletas y Consulta de Stock --}}
-                    @if($rolActual === 'vendedor')
+                    @if(in_array($rolActual, ['vendedor', 'qf'], true))
                         <li class="nav-item">
                             <a href="{{ route('pos.index') }}" class="nav-link {{ request()->routeIs('pos.*') ? 'active' : '' }}">
                                 <svg class="nav-svg-icon"><use href="#icon-nav-pos"></use></svg>
                                 <span>Terminal Caja POS</span>
                             </a>
                         </li>
+                    @endif
+
+                    @if($rolActual === 'vendedor')
                         <li class="nav-item">
                             <a href="{{ route('clientes.index') }}" class="nav-link {{ request()->routeIs('clientes.*') ? 'active' : '' }}">
                                 <i class="bi bi-person-vcard-fill fs-5 text-info"></i>

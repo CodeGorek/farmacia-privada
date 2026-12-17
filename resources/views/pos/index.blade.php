@@ -257,7 +257,7 @@
                                     <span>Visación Obligatoria Químico Farmacéutico — Libro de Controlados</span>
                                 </div>
                                 <span id="badgeEstadoVisacionPos" class="badge bg-danger text-white">
-                                    Requiere Visación Q.F. antes de cobrar
+                                    {{ auth()->user()->rol === 'qf' ? 'Otro químico farmacéutico debe aprobar tu solicitud antes del cobro.' : 'Requiere Visación Q.F. antes de cobrar' }}
                                 </span>
                             </div>
                             <div class="row g-2 mb-2">
